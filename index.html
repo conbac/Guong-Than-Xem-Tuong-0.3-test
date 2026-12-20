@@ -708,7 +708,7 @@ function speak(text) {
     speechSynthesis.resume();
     const v = pickVoice();
     if (!v) {
-      setHint('🔈 Máy chưa có giọng đọc tiếng Việt. Hãy cài giọng tiếng Việt trong Windows rồi tải lại trang.');
+      setHint('🔈 Thiết bị chưa hỗ trợ giọng đọc tiếng Việt. Gương vẫn hiển thị lời phán bằng chữ.');
       return false;
     }
     const u = new SpeechSynthesisUtterance(text);
