@@ -696,7 +696,8 @@ function pickVoice() {
   if (!('speechSynthesis' in window)) return null;
   const vs = speechSynthesis.getVoices();
   const vi = vs.filter(v => /^vi(-|_)?/i.test(v.lang) || /vietnamese|tiếng việt/i.test(v.name));
-  return vi.find(v => /male|nam|\bvid\b|\bvic\b|vi-vn-x-(vid|vic)/i.test(v.name + ' ' + v.voiceURI) && !/female|nữ|vif/i.test(v.name + v.voiceURI))
+  // Ưu tiên giọng nam nếu hệ điều hành cung cấp; nếu không dùng giọng Việt đầu tiên.
+  return vi.find(v => /male|nam|\\bvid\\b|vi-vn-x-vid/i.test(v.name + ' ' + v.voiceURI) && !/female|nữ/i.test(v.name + ' ' + v.voiceURI))
     || vi[0] || null;
 }
 function speak(text) {
@@ -705,11 +706,15 @@ function speak(text) {
   try {
     speechSynthesis.cancel();
     speechSynthesis.resume();
-    const u = new SpeechSynthesisUtterance(text);
     const v = pickVoice();
-    if (v) u.voice = v;
-    u.lang = 'vi-VN'; u.rate = 0.88; u.pitch = 0.78; u.volume = 1;
-    u.onerror = e => { console.warn('Lỗi giọng đọc:', e.error); setHint('🔈 Không phát được giọng đọc. Hãy kiểm tra âm lượng và giọng tiếng Việt của thiết bị.'); };
+    if (!v) {
+      setHint('🔈 Máy chưa có giọng đọc tiếng Việt. Hãy cài giọng tiếng Việt trong Windows rồi tải lại trang.');
+      return false;
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = v;
+    u.lang = v.lang || 'vi-VN'; u.rate = 0.88; u.pitch = 0.78; u.volume = 1;
+    u.onerror = e => { console.warn('Lỗi giọng đọc:', e.error); setHint('🔈 Giọng tiếng Việt gặp lỗi khi phát. Hãy thử tải lại trang.'); };
     u.onend = () => { if (state !== 'error') setHint('✨ Gương đã đọc xong'); };
     speechSynthesis.speak(u);
     return true;
@@ -718,17 +723,6 @@ function speak(text) {
     setHint('🔈 Trình duyệt chưa sẵn sàng phát giọng nói.');
     return false;
   }
-}
-function enableAudioFromGesture() {
-  if (!('speechSynthesis' in window)) {
-    setHint('Thiết bị/trình duyệt không hỗ trợ đọc giọng nói.');
-    return;
-  }
-  soundOn = true;
-  $('#sound').textContent = '🔊';
-  speechSynthesis.cancel();
-  speechSynthesis.resume();
-  speak('Gương Thần đã thức tỉnh.');
 }
 $('#sound').onclick = () => {
   soundOn = !soundOn;
