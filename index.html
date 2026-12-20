@@ -757,11 +757,12 @@ function loadScript(src) {
     document.head.appendChild(el);
   });
 }
-/* Dùng bản MediaPipe FaceMesh tự host cùng trang (thư mục fm/): không phụ thuộc CDN hay máy chủ ngoài. */
+/* Tải MediaPipe FaceMesh từ jsDelivr; locateFile trỏ cùng phiên bản để tải WASM và dữ liệu phụ trợ. */
 async function loadModel() {
-  await loadScript('face_mesh.js');
-  if (!window.FaceMesh) throw new Error('thiếu FaceMesh');
-  faceMesh = new window.FaceMesh({ locateFile: f => f });
+  const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/';
+  await loadScript(base + 'face_mesh.js');
+  if (!window.FaceMesh) throw new Error('không khởi tạo được FaceMesh từ CDN');
+  faceMesh = new window.FaceMesh({ locateFile: f => base + f });
   faceMesh.setOptions({ maxNumFaces: 1, refineLandmarks: true, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
   faceMesh.onResults(r => handleLandmarks((r.multiFaceLandmarks && r.multiFaceLandmarks[0]) || null));
   await faceMesh.initialize();
