@@ -830,14 +830,19 @@ async function typeParas(paras, startIndex = 0, startChar = 0) {
     const from = (paras === activeReadingParas && pi === startIndex) ? Math.min(startChar, t.length) : 0;
     if (from) el.textContent = t.slice(0, from);
     if (paras === activeReadingParas) { readingProgress = pi; readingCharProgress = from; }
-    for (let i = from; i < t.length; i += 2) {
+    // Thiết bị cảm ứng thường có chi phí cập nhật giao diện cao hơn:
+    // gom nhiều ký tự mỗi lần để giảm số lần cập nhật DOM.
+    const mobileTyping = navigator.maxTouchPoints > 0;
+    const typingChunk = mobileTyping ? 6 : 2;
+    const typingDelay = mobileTyping ? 5 : 12;
+    for (let i = from; i < t.length; i += typingChunk) {
       if (tok !== typingToken) return;
       if (skipTyping) { el.textContent = t; if (paras === activeReadingParas) readingCharProgress = t.length; break; }
-      const end = Math.min(i + 2, t.length);
+      const end = Math.min(i + typingChunk, t.length);
       el.textContent = t.slice(0, end);
       if (paras === activeReadingParas) readingCharProgress = end;
       bubble.scrollTop = bubble.scrollHeight;
-      await sleep(12);
+      await sleep(typingDelay);
     }
     el.textContent = t;
     bubble.scrollTop = bubble.scrollHeight;
