@@ -837,10 +837,12 @@ function fail(msg) {
   say(msg); retryBtn.classList.add('show');
 }
 function camError(e) {
-  if (e && e.name === 'Insecure') return fail('Trang cần được mở bằng https (hoặc localhost) thì gương mới soi được camera.');
-  if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return fail('Gương cần soi mặt ngươi. Hãy cho phép camera cho trang này trong cài đặt trình duyệt rồi bấm Thử lại.');
-  if (e && e.name === 'NotFoundError') return fail('Gương không tìm thấy camera trên thiết bị này.');
-  return fail('Gương không mở được camera (' + (e && e.name || 'lỗi lạ') + '). Hãy thử lại.');
+  console.error('Lỗi camera:', e);
+  if (e && (e.name === 'Insecure' || e.name === 'CameraAPIUnavailable')) return fail('Trình duyệt chưa cấp được quyền dùng camera. Hãy mở trang bằng Chrome qua HTTPS và kiểm tra quyền Camera của trang.');
+  if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return fail('Chrome đang chặn quyền camera. Hãy vào Cài đặt trang web → Camera → Cho phép, rồi tải lại trang.');
+  if (e && e.name === 'NotFoundError') return fail('Thiết bị không tìm thấy camera.');
+  if (e && e.name === 'NotReadableError') return fail('Camera đang được ứng dụng khác sử dụng hoặc thiết bị không thể mở camera. Hãy đóng ứng dụng camera khác rồi thử lại.');
+  return fail('Không mở được camera: ' + ((e && e.name) || 'lỗi không xác định') + (e && e.message ? ' — ' + e.message : ''));
 }
 retryBtn.onclick = start;
 
