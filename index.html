@@ -685,7 +685,7 @@ const video = $('#video'), mirrorEl = $('#mirror'), hintEl = $('#hint'), bubble 
 const qIn = $('#q'), actions = $('#actions'), retryBtn = $('#retry'), dbg = $('#dbg');
 if (DEBUG) dbg.style.display = 'block';
 
-let faceMesh = null, busy = false, errCount = 0, stream = null, running = false, lastTs = 0;
+let faceMesh = null, busy = false, errCount = 0, stream = null, running = false, lastTs = 0, loopActive = false;
 let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
 
@@ -912,7 +912,7 @@ async function start() {
   state = 'scan'; running = true; buf = []; goodFrames = 0;
   setHint('👀 Hãy nhìn thẳng vào gương để bắt đầu soi.');
   say('Hãy nhìn thẳng vào gương, đừng cử động nhiều…');
-  requestAnimationFrame(loop);
+  if (!loopActive && !document.hidden) { loopActive = true; requestAnimationFrame(loop); }
 }
 function fail(msg) {
   stopCamera();
@@ -932,6 +932,7 @@ retryBtn.onclick = start;
 
 async function loop() {
   if (!running) return;
+  if (!running || document.hidden) { loopActive = false; return; }
   requestAnimationFrame(loop);
   const now = performance.now();
   if (busy || now - lastTs < 66) return;   // ~15 khung/giây là đủ, đỡ nóng máy
@@ -1185,13 +1186,19 @@ $('#shareBtn').onclick = async () => {
 
 /* ---------- lấp lánh quanh gương ---------- */
 const sc = $('#sparkles'), sctx = sc.getContext('2d');
-let parts = Array.from({ length: 36 }, () => ({
+let parts = Array.from({ length: 28 }, () => ({
   x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.6,
   vy: -(Math.random() * 0.00035 + 0.0001), vx: (Math.random() - 0.5) * 0.0002, ph: Math.random() * 6.28
 }));
 function sizeSparkles() {
-  const r = sc.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  sc.width = Math.max(1, r.width * dpr); sc.height = Math.max(1, r.height * dpr);
+  const r = sc.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const width = Math.max(1, Math.round(r.width * dpr));
+  const height = Math.max(1, Math.round(r.height * dpr));
+  if (sc.width !== width || sc.height !== height) {
+    sc.width = width;
+    sc.height = height;
+  }
 }
 window.addEventListener('resize', sizeSparkles);
 /* ---------- luồng sáng soi chiếu khuôn mặt ---------- */
@@ -1308,9 +1315,13 @@ function spotTarget(w, h) {
   const f = reg('face');
   return { ...f, top, bot, reg };
 }
+let renderActive = false, lastRenderTs = 0;
 function drawSparkles(t) {
+  if (!renderActive || document.hidden) { renderActive = false; return; }
   requestAnimationFrame(drawSparkles);
-  const w = sc.width, h = sc.height, dpr = window.devicePixelRatio || 1;
+  if (t - lastRenderTs < 1000 / 30) return; // Giới hạn lớp hiệu ứng ở 30 FPS.
+  lastRenderTs = t;
+  const w = sc.width, h = sc.height, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   sctx.clearRect(0, 0, w, h);
 
   /* luồng sáng */
@@ -1451,7 +1462,25 @@ function drawSparkles(t) {
     sctx.beginPath(); sctx.arc(p.x * w, p.y * h, p.r * dpr * (boost > 1 ? 1.4 : 1), 0, 6.283); sctx.fill();
   }
 }
-requestAnimationFrame(drawSparkles);
+function startRenderLoop() {
+  if (renderActive || document.hidden) return;
+  renderActive = true;
+  lastRenderTs = 0;
+  requestAnimationFrame(drawSparkles);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    renderActive = false;
+    loopActive = false;
+    return;
+  }
+  startRenderLoop();
+  if (running && !loopActive) {
+    loopActive = true;
+    requestAnimationFrame(loop);
+  }
+});
+startRenderLoop();
 
 $('#start').onclick = start;
 </script>
