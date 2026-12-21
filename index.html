@@ -51,6 +51,7 @@ video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:satura
   animation:rip 1.5s ease-out forwards;pointer-events:none}
 @keyframes rip{from{transform:scale(1);opacity:.9}to{transform:scale(1.35);opacity:0}}
 #hint{min-height:20px;font-size:14px;color:var(--muted);text-align:center}
+#geometryToggle.active{background:rgba(240,207,122,.24);border-color:var(--gold);box-shadow:0 0 16px rgba(240,207,122,.28)}
 
 .bubble{width:100%;max-width:460px;background:rgba(255,255,255,.06);border:1px solid rgba(240,207,122,.28);border-radius:18px;
   padding:10px 12px;min-height:64px;max-height:24vh;overflow:auto;font-size:15.5px;line-height:1.55}
@@ -134,7 +135,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
   <div class="top">
     <span style="width:40px"></span>
     <b>🪞 Gương Thần</b>
-    <button class="icon" id="sound" title="Bật/tắt giọng gương">🔇</button>
+    <div style="display:flex;gap:6px">
+      <button class="icon" id="geometryToggle" title="Bật/tắt bản đồ hình học">📐</button>
+      <button class="icon" id="sound" title="Bật/tắt giọng gương">🔇</button>
+    </div>
   </div>
   <div class="mirror" id="mirror">
     <div class="glass">
@@ -1193,6 +1197,14 @@ window.addEventListener('resize', sizeSparkles);
 /* ---------- luồng sáng soi chiếu khuôn mặt ---------- */
 const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, angle: 0, contour: [], a: 0 };
 let curLm = null, smoothLm = null;
+let geometryMapOn = false;
+const geometryBtn = $('#geometryToggle');
+geometryBtn.onclick = () => {
+  geometryMapOn = !geometryMapOn;
+  geometryBtn.classList.toggle('active', geometryMapOn);
+  geometryBtn.setAttribute('aria-pressed', String(geometryMapOn));
+  geometryBtn.title = geometryMapOn ? 'Tắt bản đồ hình học' : 'Bật bản đồ hình học';
+};
 const REGION = { // Mỗi vùng có bộ landmark riêng.
   eyes:    { pts: [33, 133, 159, 145, 153, 154, 155, 263, 362, 386, 374, 380, 381, 382], padX: .035, padY: .045, minX: .12, minY: .065, label: 'đôi mắt' },
   eyeTail: { pts: [33, 133, 263, 362, 246, 466], padX: .025, padY: .035, minX: .09, minY: .055, label: 'đuôi mắt (ngư vĩ)' },
@@ -1392,6 +1404,40 @@ function drawSparkles(t) {
       band.addColorStop(0, 'rgba(255,236,170,0)'); band.addColorStop(0.5, 'rgba(255,240,190,' + (0.9 * a).toFixed(3) + ')'); band.addColorStop(1, 'rgba(255,236,170,0)');
       sctx.fillStyle = band; sctx.fillRect(0, y - bh, w, bh * 2);
     }
+    sctx.restore();
+  }
+
+  /* Bản đồ hình học: lớp tham chiếu tùy chọn, không can thiệp luồng sáng. */
+  if (geometryMapOn && curLm && curLm.length >= 468) {
+    const P = i => lmToCanvas(curLm[i], w, h);
+    const path = ids => {
+      sctx.beginPath();
+      ids.forEach((id, i) => {
+        const p = P(id);
+        if (i) sctx.lineTo(p.x, p.y); else sctx.moveTo(p.x, p.y);
+      });
+    };
+    sctx.save();
+    sctx.lineWidth = Math.max(1.2, dpr * 1.15);
+    sctx.strokeStyle = 'rgba(111,225,255,0.78)';
+    sctx.fillStyle = 'rgba(255,232,160,0.92)';
+    sctx.shadowColor = 'rgba(70,210,255,0.45)';
+    sctx.shadowBlur = 5 * dpr;
+    // Trục giữa: trán -> sống mũi -> cằm.
+    path([10, 168, 6, 197, 5, 4, 1, 19, 94, 2, 152]);
+    sctx.stroke();
+    // Trục mắt và các mốc ngang chính.
+    sctx.strokeStyle = 'rgba(111,225,255,0.62)';
+    path([33, 263]); sctx.stroke();
+    sctx.setLineDash([5 * dpr, 5 * dpr]);
+    path([234, 454]); sctx.stroke();
+    path([127, 356]); sctx.stroke();
+    sctx.setLineDash([]);
+    // Các điểm mốc trọng yếu.
+    [10, 168, 1, 2, 152, 33, 263, 61, 291].forEach(id => {
+      const p = P(id);
+      sctx.beginPath(); sctx.arc(p.x, p.y, 2.6 * dpr, 0, Math.PI * 2); sctx.fill();
+    });
     sctx.restore();
   }
 
