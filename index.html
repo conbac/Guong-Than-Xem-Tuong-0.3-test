@@ -592,7 +592,7 @@ function buildReading(L, topic, dateStr, f, salt) {
     && (confidence[t.key] ?? 0) >= 0.55);
   const selected = relevant.slice(0, 3);
   const paras = [{
-    text: 'Gương đã quan sát được một vài tỷ lệ trên khuôn mặt ngươi. Ta sẽ nói điều camera đo được trước, rồi mới nhắc đến cách người xưa diễn giải.',
+    text: 'Ta đã đối chiếu các điểm mốc khuôn mặt qua nhiều khung hình gần đây. Trước hết, ta sẽ mô tả những tỷ lệ camera ghi nhận được; phần nhân tướng học chỉ là biểu tượng dân gian để giải trí.',
     focus: 'face'
   }];
   const shapeText = SHAPE_OBS[L.shape] || SHAPE_OBS.mix;
@@ -610,12 +610,20 @@ function buildReading(L, topic, dateStr, f, salt) {
   if (!selected.length) {
     paras.push({ text:'Ánh sáng hoặc tư thế khiến một vài đường nét chưa đủ ổn định. Ta không muốn luận đoán vội; hãy giữ mặt thẳng, ánh sáng đều rồi thử lại.', cls:'note', focus:'face' });
   }
+  const stabilityLabel = score => score >= 0.82 ? 'nhất quán tốt' : score >= 0.68 ? 'khá nhất quán' : 'còn dao động';
   selected.forEach(t => {
-    const pct = Math.round((confidence[t.key] || 0) * 100);
+    const score = confidence[t.key] || 0;
+    const focus = t.key === 'thirds'
+      ? (L.thirds === 'U' ? 'thirdsU' : L.thirds === 'M' ? 'thirdsM' : L.thirds === 'L' ? 'thirdsL' : 'face')
+      : (FEATURE_FOCUS[t.key] || 'face');
     paras.push({
-      text: '• ' + FEATURE_OBS[t.key][L[t.key]] + ' (độ ổn định khung hình: ' + pct + '%).',
-      cls:'trait', focus: t.key === 'thirds' ? (L.thirds === 'U' ? 'thirdsU' : L.thirds === 'M' ? 'thirdsM' : 'thirdsL') : (FEATURE_FOCUS[t.key] || 'face')
+      text: '• ' + FEATURE_OBS[t.key][L[t.key]] + ' Mức nhất quán của các khung hình gần đây: ' + stabilityLabel(score) + '.',
+      cls:'trait', focus
     });
+  });
+  paras.push({
+    text:'Lưu ý: mức nhất quán chỉ cho biết số đo có ít thay đổi giữa các khung hình gần đây hay không; đó không phải xác suất nhận diện đúng hoặc kết luận khoa học về khuôn mặt.',
+    cls:'note', focus:'face'
   });
   const noteKey = L.thirds !== 'B' ? 'thirds' : L.shape ? 'shape' : 'general';
   paras.push({ text: CULTURAL_NOTE[noteKey] || CULTURAL_NOTE.general, cls:'note', focus:'face' });
