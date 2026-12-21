@@ -613,17 +613,32 @@ function detectTopic(q) {
     if (n > bestN) { topic = k; bestN = n; }
   }
 
+  // Nhận diện bộ phận theo cụm từ cụ thể trước, tránh từ chung như "mắt" bắt nhầm "đuôi mắt".
   const focusRules = [
-    { keys:['thirds'], words:['tam dinh','thuong dinh','trung dinh','ha dinh','tran'] },
-    { keys:['glabella'], words:['an duong','giua hai may','giua long may'] },
-    { keys:['slant','open'], words:['duoi mat','khoe mat','mat'] },
-    { keys:['browShape','browLen','browGap'], words:['long may','chan may','khoang may'] },
-    { keys:['noseW','noseL'], words:['canh mui','song mui','mui'] },
-    { keys:['mouthW','lip','smile'], words:['khoe moi','doi moi','moi','mieng'] },
-    { keys:['jaw'], words:['cam','ham','dia cac'] },
-    { keys:['shape'], words:['ngu hinh','hinh mat','khuon mat','dang mat'] }
+    { keys:['glabella'], words:['ấn đường','an duong','giữa hai đầu lông mày','giữa hai chân mày','giữa hai lông mày','giữa hai mày'] },
+    { keys:['spacing'], words:['khoảng cách hai mắt','khoảng cách giữa hai mắt','cự ly hai mắt','hai mắt xa nhau','hai mắt gần nhau','ngũ nhãn'] },
+    { keys:['open'], words:['độ mở mí mắt','độ mở mắt','mí mắt','mắt to','mắt nhỏ'] },
+    { keys:['slant'], words:['đuôi mắt','khóe mắt','khóe ngoài mắt','đường đuôi mắt'] },
+    { keys:['browGap'], words:['khoảng mày mắt','khoảng cách mày mắt','khoảng cách giữa mày và mắt','mày mắt'] },
+    { keys:['browShape','browLen'], words:['hình lông mày','dáng lông mày','đuôi lông mày','lông mày','chân mày','khoảng mày'] },
+    { keys:['noseW'], words:['cánh mũi','độ rộng mũi','bề ngang mũi','lỗ mũi'] },
+    { keys:['noseL'], words:['sống mũi','sơn căn','chuẩn đầu','chiều dài mũi'] },
+    { keys:['mouthW'], words:['độ rộng miệng','chiều rộng miệng','khuôn miệng'] },
+    { keys:['lip'], words:['đôi môi','bờ môi','độ dày môi','môi trên','môi dưới'] },
+    { keys:['smile'], words:['khóe miệng','khóe môi','nụ cười'] },
+    { keys:['jaw'], words:['đường hàm','xương hàm','hàm dưới','cằm','địa các'] },
+    { keys:['thirds'], words:['thượng đình','trung đình','hạ đình','tam đình','vùng trán','trán'] },
+    { keys:['shape'], words:['ngũ hình','hình mặt','dáng mặt','khuôn mặt','toàn bộ khuôn mặt'] },
+    { keys:['spacing','open','slant'], words:['mắt','đôi mắt'] },
+    { keys:['noseW','noseL'], words:['mũi'] },
+    { keys:['mouthW','lip','smile'], words:['miệng'] }
   ];
-  const focusRule = focusRules.find(rule => rule.words.some(w => w.length <= 3 ? has(t, w) : t.includes(w)));
+  const matchedFocus = focusRules
+    .flatMap(rule => rule.words
+      .filter(w => w.length <= 3 ? has(t, norm(w)) : t.includes(norm(w)))
+      .map(word => ({ keys:rule.keys, word, length:word.length })))
+    .sort((a,b) => b.length - a.length)[0];
+  const focusRule = matchedFocus || null;
   const predictionWords = [
     'bao gio', 'khi nao', 'co giau khong', 'co phat tai khong',
     'co lay duoc', 'co ket hon', 'co thanh cong khong',
@@ -634,6 +649,7 @@ function detectTopic(q) {
     topic,
     flag: null,
     focusKeys: focusRule ? focusRule.keys : [],
+    focusPhrase: matchedFocus ? matchedFocus.word : '',
     prediction: predictionWords.some(w => t.includes(w))
   };
 }
