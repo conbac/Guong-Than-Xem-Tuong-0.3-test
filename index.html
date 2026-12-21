@@ -690,6 +690,7 @@ const qIn = $('#q'), actions = $('#actions'), retryBtn = $('#retry'), dbg = $('#
 if (DEBUG) dbg.style.display = 'block';
 
 let faceMesh = null, busy = false, errCount = 0, stream = null, running = false, lastTs = 0, loopActive = false;
+let starting = false; // Khóa chống nhấn khởi động nhiều lần khi camera/model còn đang tải.
 let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
 let manualSpotOn = false; // Khai báo sớm để luồng khởi động và lời thoại luôn đọc được trạng thái nút soi.
@@ -894,30 +895,40 @@ async function loadModel() {
 }
 
 async function start() {
-  // Hiển thị trạng thái đồng bộ ngay khi người dùng chạm nút, để biết handler có chạy hay không.
-  showScreen('main');
-  setHint('⏳ Đã nhận thao tác. Đang khởi động camera…');
-  // Tạm tắt khởi tạo âm thanh tại đây: hàm enableAudioFromGesture không còn được định nghĩa.
-  // Âm thanh chỉ được bật khi người dùng chủ động nhấn nút loa.
-  retryBtn.classList.remove('show');
-  state = 'boot';
-  errCount = 0; goodFrames = 0; missingFrames = 0; buf = [];
-  say('Gương đang thức tỉnh…');
+  // Chặn nhấn liên tiếp hoặc gọi khởi động chồng khi camera/model còn đang tải.
+  if (starting || running) return;
+  starting = true;
+  if (startBtn) startBtn.disabled = true;
+  retryBtn.disabled = true;
   try {
-    setHint('📷 Đang yêu cầu trình duyệt mở camera…');
-    await openCamera();
-  } catch (e) { return camError(e); }
-  try {
-    setHint('✨ Camera đã có hình. Đang tải bộ nhận diện…');
-    await loadModel();
-  } catch (e) {
-    console.error(e);
-    return fail('Camera đã mở nhưng bộ nhận diện chưa tải được: ' + ((e && e.message) || e));
+    showScreen('main');
+    setHint('⏳ Đã nhận thao tác. Đang khởi động camera…');
+    // Âm thanh chỉ được bật khi người dùng chủ động nhấn nút loa.
+    retryBtn.classList.remove('show');
+    state = 'boot';
+    errCount = 0; goodFrames = 0; missingFrames = 0; buf = [];
+    say('Gương đang thức tỉnh…');
+    try {
+      setHint('📷 Đang yêu cầu trình duyệt mở camera…');
+      await openCamera();
+    } catch (e) { camError(e); return; }
+    try {
+      setHint('✨ Camera đã có hình. Đang tải bộ nhận diện…');
+      await loadModel();
+    } catch (e) {
+      console.error(e);
+      fail('Camera đã mở nhưng bộ nhận diện chưa tải được: ' + ((e && e.message) || e));
+      return;
+    }
+    state = 'scan'; running = true; buf = []; goodFrames = 0;
+    setHint('👀 Hãy nhìn thẳng vào gương để bắt đầu soi.');
+    say('Hãy nhìn thẳng vào gương, đừng cử động nhiều…');
+    if (!loopActive && !document.hidden) { loopActive = true; requestAnimationFrame(loop); }
+  } finally {
+    starting = false;
+    if (startBtn) startBtn.disabled = false;
+    retryBtn.disabled = false;
   }
-  state = 'scan'; running = true; buf = []; goodFrames = 0;
-  setHint('👀 Hãy nhìn thẳng vào gương để bắt đầu soi.');
-  say('Hãy nhìn thẳng vào gương, đừng cử động nhiều…');
-  if (!loopActive && !document.hidden) { loopActive = true; requestAnimationFrame(loop); }
 }
 function fail(msg) {
   stopCamera();
