@@ -679,6 +679,9 @@ function detectTopic(q) {
    PHẦN GIAO DIỆN
    =================================================================== */
 const $ = s => document.querySelector(s);
+// Gắn nút khởi động sớm: không để lỗi khởi tạo ở các phần giao diện phía sau làm nút mất tác dụng.
+const startBtn = $('#start');
+if (startBtn) startBtn.addEventListener('click', start);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
@@ -1498,7 +1501,6 @@ document.addEventListener('visibilitychange', () => {
 });
 startRenderLoop();
 
-$('#start').onclick = start;
 </script>
 </body>
 </html>
