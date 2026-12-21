@@ -692,7 +692,7 @@ let faceMesh = null, busy = false, errCount = 0, stream = null, running = false,
 let starting = false; // Khóa chống nhấn khởi động nhiều lần khi camera/model còn đang tải.
 let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
-let activeReadingParas = null, readingProgress = 0, stateBeforeLost = null;
+let activeReadingParas = null, readingProgress = 0, readingCharProgress = 0, stateBeforeLost = null;
 let manualSpotOn = false; // Khai báo sớm để luồng khởi động và lời thoại luôn đọc được trạng thái nút soi.
 
 function showScreen(id) {
@@ -702,11 +702,17 @@ function showScreen(id) {
 function setHint(t) { if (t !== lastHint) { hintEl.textContent = t; lastHint = t; } }
 
 /* ---------- gõ chữ từng nét ---------- */
-async function typeParas(paras, startIndex = 0) {
+async function typeParas(paras, startIndex = 0, startChar = 0) {
   const tok = ++typingToken; skipTyping = false;
   speechEl.innerHTML = '';
   const useFocus = paras.some(p => p.focus);
   if (!useFocus) setSpot(manualSpotOn ? 'scan' : 'off');
+  for (let prior = 0; prior < startIndex; prior++) {
+    const old = document.createElement('p');
+    if (paras[prior].cls) old.className = paras[prior].cls;
+    old.textContent = paras[prior].text;
+    speechEl.appendChild(old);
+  }
   for (let pi = startIndex; pi < paras.length; pi++) {
     const p = paras[pi];
     const el = document.createElement('p');
@@ -719,16 +725,21 @@ async function typeParas(paras, startIndex = 0) {
     }
     const t = p.text;
     if (p.dots) { el.textContent = t; el.classList.add('dots'); continue; }
-    for (let i = 0; i < t.length; i += 2) {
+    const from = (paras === activeReadingParas && pi === startIndex) ? Math.min(startChar, t.length) : 0;
+    if (from) el.textContent = t.slice(0, from);
+    if (paras === activeReadingParas) { readingProgress = pi; readingCharProgress = from; }
+    for (let i = from; i < t.length; i += 2) {
       if (tok !== typingToken) return;
-      if (skipTyping) { el.textContent = t; break; }
-      el.textContent = t.slice(0, i + 2);
+      if (skipTyping) { el.textContent = t; if (paras === activeReadingParas) readingCharProgress = t.length; break; }
+      const end = Math.min(i + 2, t.length);
+      el.textContent = t.slice(0, end);
+      if (paras === activeReadingParas) readingCharProgress = end;
       bubble.scrollTop = bubble.scrollHeight;
       await sleep(26);
     }
     el.textContent = t;
     bubble.scrollTop = bubble.scrollHeight;
-    if (paras === activeReadingParas) readingProgress = pi + 1;
+    if (paras === activeReadingParas) { readingProgress = pi + 1; readingCharProgress = 0; }
   }
   if (useFocus) { await sleep(1400); if (tok === typingToken) setSpot(manualSpotOn ? 'scan' : 'off'); }
 }
@@ -1044,10 +1055,13 @@ function handleLandmarks(lm) {
       state = previousState;
       setHint('✨ Ta đã nhận lại khuôn mặt. Ta sẽ tiếp tục từ đoạn đang dở.');
       if (activeReadingParas && readingProgress < activeReadingParas.length) {
-        const remaining = activeReadingParas.slice(readingProgress)
-          .filter(p => p.cls !== 'note').map(p => p.text.replace(/^[•🪞]\s*/, '')).join(' ');
-        if (remaining) speak(remaining);
-        typeParas(activeReadingParas, readingProgress).then(() => {
+        const resumeParts = activeReadingParas.slice(readingProgress).map((p, i) => {
+          if (p.cls === 'note') return '';
+          const raw = p.text.replace(/^[•🪞]\s*/, '');
+          return i === 0 ? raw.slice(Math.max(0, readingCharProgress - (p.text.length - raw.length))) : raw;
+        }).filter(Boolean);
+        if (resumeParts.length) speak(resumeParts.join(' '));
+        typeParas(activeReadingParas, readingProgress, readingCharProgress).then(() => {
           if (state === 'answered') actions.classList.add('show');
         });
       } else {
@@ -1115,6 +1129,7 @@ async function ask(raw) {
   lastReading = reading;
   activeReadingParas = reading.paras;
   readingProgress = 0;
+  readingCharProgress = 0;
   state = 'answered';
   speak(reading.paras.filter(p => p.cls !== 'note').map(p => p.text.replace(/^[•🪞]\s*/, '')).join(' '));
   await typeParas(reading.paras);
