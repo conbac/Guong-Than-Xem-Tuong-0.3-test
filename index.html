@@ -947,7 +947,24 @@ function softHint(t) {
   if (state === 'scan' || state === 'ready') setHint(t);
 }
 function handleLandmarks(lm) {
-  curLm = lm;
+  if (!lm || lm.length < 468) {
+    curLm = null;
+    smoothLm = null;
+  } else {
+    if (!smoothLm || smoothLm.length !== lm.length) {
+      smoothLm = lm.map(p => ({ x: p.x, y: p.y, z: p.z || 0 }));
+    } else {
+      const alpha = 0.42;
+      for (let i = 0; i < lm.length; i++) {
+        const p = lm[i], q = smoothLm[i];
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+        q.x += (p.x - q.x) * alpha;
+        q.y += (p.y - q.y) * alpha;
+        q.z += ((p.z || 0) - q.z) * alpha;
+      }
+    }
+    curLm = smoothLm;
+  }
   const resetStaleSamples = () => {
     // Mất mặt hoặc sai tư thế đủ lâu: bỏ mẫu cũ và quay về trạng thái quét.
     if (missingFrames === 10) {
@@ -1174,8 +1191,8 @@ function sizeSparkles() {
 }
 window.addEventListener('resize', sizeSparkles);
 /* ---------- luồng sáng soi chiếu khuôn mặt ---------- */
-const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, a: 0 };
-let curLm = null;
+const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, angle: 0, a: 0 };
+let curLm = null, smoothLm = null;
 const REGION = { // Mỗi vùng dùng đường bao landmark riêng, không dùng một bán kính chung.
   eyes:    { pts: [33, 133, 159, 145, 153, 154, 155, 263, 362, 386, 374, 380, 381, 382], padX: .035, padY: .045, minX: .12, minY: .065, label: 'đôi mắt' },
   eyeTail: { pts: [33, 133, 263, 362, 246, 466], padX: .025, padY: .035, minX: .09, minY: .055, label: 'đuôi mắt (ngư vĩ)' },
@@ -1199,37 +1216,44 @@ function setSpot(mode, key) {
   else if (mode === 'scan') setHint('🔦 Gương đang soi toàn bộ khuôn mặt ngươi…');
   else lastHint = '';
 }
-function lmToCanvas(p, w, h) {          // landmark chuẩn hoá -> toạ độ trên khung gương (đã lật như gương)
+function lmToCanvas(p, w, h) { // Ánh xạ theo object-fit:cover, sau đó lật giống video gương.
   const vw = video.videoWidth, vh = video.videoHeight, ar = w / h;
-  let tw, th;
-  if (vw / vh > ar) { th = vh; tw = vh * ar; } else { tw = vw; th = vw / ar; }
-  const fx = (p.x * vw - (vw - tw) / 2) / tw, fy = (p.y * vh - (vh - th) / 2) / th;
-  return { x: (1 - fx) * w, y: fy * h };
+  let cropW = vw, cropH = vh;
+  if (vw / vh > ar) cropW = vh * ar;
+  else cropH = vw / ar;
+  const left = (vw - cropW) / 2, top = (vh - cropH) / 2;
+  const x = (p.x * vw - left) / cropW, y = (p.y * vh - top) / cropH;
+  return { x: (1 - x) * w, y: y * h };
 }
 function spotTarget(w, h) {
   const lm = curLm;
-  if (!lm || !video.videoWidth) return {
-    cx: w * .5, cy: h * .46, rx: w * .31, ry: h * .39,
-    top: h * .2, bot: h * .8,
-    reg: () => ({ cx: w * .5, cy: h * .46, rx: w * .31, ry: h * .39 })
-  };
+  if (!lm || !video.videoWidth || lm.length < 468) return null;
   const pt = i => lmToCanvas(lm[i], w, h);
-  const fw = Math.abs(pt(234).x - pt(454).x), top = pt(10).y, bot = pt(152).y;
+  const leftEye = pt(33), rightEye = pt(263);
+  const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const toLocal = p => ({ x: ca * p.x + sa * p.y, y: -sa * p.x + ca * p.y });
+  const toCanvas = p => ({ x: ca * p.x - sa * p.y, y: sa * p.x + ca * p.y });
+  const eyeMid = { x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2 };
+  const fw = Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y) * 2.15;
+  const top = pt(10).y, bot = pt(152).y;
   const reg = key => {
     const g = REGION[key] || REGION.face;
-    const points = g.pts.map(pt);
+    const points = g.pts.map(i => toLocal(pt(i)));
     const xs = points.map(p => p.x), ys = points.map(p => p.y);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const localCenter = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    const offset = toCanvas(localCenter);
     return {
-      cx: (minX + maxX) / 2,
-      cy: (minY + maxY) / 2,
+      cx: eyeMid.x + offset.x, cy: eyeMid.y + offset.y,
       rx: Math.max((maxX - minX) / 2 + fw * g.padX, fw * g.minX),
-      ry: Math.max((maxY - minY) / 2 + fw * g.padY, fw * g.minY)
+      ry: Math.max((maxY - minY) / 2 + fw * g.padY, fw * g.minY),
+      angle
     };
   };
   const f = reg('face');
-  return { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, fr: Math.max(f.rx, f.ry), top, bot, reg };
+  return { ...f, fr: Math.max(f.rx, f.ry), top, bot, reg };
 }
 
 function drawSparkles(t) {
@@ -1241,25 +1265,36 @@ function drawSparkles(t) {
   let ta = 0, tg = null, g = null;
   if (spot.mode !== 'off') {
     tg = spotTarget(w, h);
-    g = spot.mode === 'scan' ? { cx: tg.cx, cy: tg.cy, rx: tg.rx, ry: tg.ry } : tg.reg(spot.key);
-    ta = 1;
-    if (spot.a < 0.02) { spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; }
-    spot.cx += (g.cx - spot.cx) * 0.045;
-    spot.cy += (g.cy - spot.cy) * 0.045;
-    spot.rx += (g.rx - spot.rx) * 0.045;
-    spot.ry += (g.ry - spot.ry) * 0.045;
+    if (tg) {
+      g = spot.mode === 'scan'
+        ? { cx: tg.cx, cy: tg.cy, rx: tg.rx, ry: tg.ry, angle: tg.angle }
+        : tg.reg(spot.key);
+      if (g && [g.cx, g.cy, g.rx, g.ry, g.angle].every(Number.isFinite)) {
+        ta = 1;
+        if (spot.a < 0.02) {
+          spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; spot.angle = g.angle;
+        }
+        const k = 0.28;
+        spot.cx += (g.cx - spot.cx) * k;
+        spot.cy += (g.cy - spot.cy) * k;
+        spot.rx += (g.rx - spot.rx) * k;
+        spot.ry += (g.ry - spot.ry) * k;
+        const da = Math.atan2(Math.sin(g.angle - spot.angle), Math.cos(g.angle - spot.angle));
+        spot.angle += da * k;
+      }
+    }
   }
   spot.a += (ta - spot.a) * 0.12;
   if (spot.a > 0.01) {
     const a = spot.a;
-    const sx = spot.cx + Math.sin(t / 1100) * spot.rx * 0.08;
-    const sy = spot.cy + Math.cos(t / 1400) * spot.ry * 0.07;
+    const sx = spot.cx, sy = spot.cy;
     sctx.save();
     sctx.fillStyle = 'rgba(6,3,22,' + (0.58 * a).toFixed(3) + ')';
     sctx.fillRect(0, 0, w, h);
     sctx.globalCompositeOperation = 'destination-out';
     sctx.save();
     sctx.translate(sx, sy);
+    sctx.rotate(spot.angle);
     sctx.scale(1, spot.ry / Math.max(1, spot.rx));
     const hole = sctx.createRadialGradient(0, 0, spot.rx * 0.38, 0, 0, spot.rx);
     hole.addColorStop(0, 'rgba(0,0,0,' + a.toFixed(3) + ')');
@@ -1270,6 +1305,7 @@ function drawSparkles(t) {
     sctx.globalCompositeOperation = 'lighter';
     sctx.save();
     sctx.translate(sx, sy);
+    sctx.rotate(spot.angle);
     sctx.scale(1, spot.ry / Math.max(1, spot.rx));
     const glow = sctx.createRadialGradient(0, 0, 0, 0, 0, spot.rx);
     glow.addColorStop(0, 'rgba(255,232,160,' + (0.26 * a).toFixed(3) + ')');
