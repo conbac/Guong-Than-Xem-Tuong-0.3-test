@@ -589,6 +589,19 @@ function confidenceFor(L, samples) {
   return out;
 }
 
+/* ---------- hiểu câu hỏi ---------- */
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+const has = (t, w) => new RegExp('(^|[^a-z0-9])' + w + '([^a-z0-9]|$)').test(t);
+const KW = {
+  tinh: ['tinh yeu', 'nguoi yeu', 'yeu', 'crush', 'hon nhan', 'ket hon', 'chong', 'vo', 'ban trai', 'ban gai', 'tinh duyen', 'duyen', 'hen ho', 'that tinh', 'nguoi thuong', 'tha thu'],
+  nghiep: ['su nghiep', 'cong viec', 'viec lam', 'thang chuc', 'sep', 'kinh doanh', 'khoi nghiep', 'hoc', 'thi', 'du an', 'xin viec', 'nghe nghiep', 'phong van', 'dong nghiep'],
+  tai: ['tien', 'tai loc', 'giau', 'luong', 'dau tu', 'chung khoan', 'trade', 'forex', 'lam an', 'loi nhuan', 'tai chinh', 'may man'],
+  binh: ['binh an', 'binh yen', 'hanh phuc', 'lo lang', 'tuong lai', 'ap luc', 'met moi', 'buon', 'tam trang'],
+  nay: ['hom nay', 'ngay mai', 'tuan nay', 'thang nay', 'nam nay', 'sap toi']
+};
+const CRISIS = ['tu tu', 'tu sat', 'muon chet', 'chet di', 'khong muon song', 'ket thuc cuoc doi', 'tu lam hai', 'het muon song'];
+const HEALTH = ['benh', 'suc khoe', 'ung thu', 'mang thai', 'co thai', 'bac si', 'chan doan', 'thuoc men'];
+
 function detectTopic(q) {
   const t = norm(q);
   if (CRISIS.some(w => has(t, w))) return { topic: 'chung', flag: 'crisis', focusKeys: [], prediction: false };
