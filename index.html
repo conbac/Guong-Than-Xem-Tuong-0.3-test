@@ -1270,6 +1270,9 @@ function drawSparkles(t) {
         ? { cx: tg.cx, cy: tg.cy, rx: tg.rx, ry: tg.ry, angle: tg.angle }
         : tg.reg(spot.key);
       if (g && [g.cx, g.cy, g.rx, g.ry, g.angle].every(Number.isFinite)) {
+        // v0.5.2: thu gọn vùng sáng, ưu tiên bám sát từng bộ phận.
+        const focusScale = spot.mode === 'focus' ? 0.82 : 0.92;
+        g = { ...g, rx: g.rx * focusScale, ry: g.ry * focusScale };
         ta = 1;
         if (spot.a < 0.02) {
           spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; spot.angle = g.angle;
