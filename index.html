@@ -819,16 +819,26 @@ async function loadModel() {
 }
 
 async function start() {
+  // Hiển thị trạng thái đồng bộ ngay khi người dùng chạm nút, để biết handler có chạy hay không.
   showScreen('main');
+  setHint('⏳ Đã nhận thao tác. Đang khởi động camera…');
   enableAudioFromGesture();
   retryBtn.classList.remove('show');
   state = 'boot';
   say('Gương đang thức tỉnh…');
-  try { await openCamera(); }
-  catch (e) { return camError(e); }
-  try { await loadModel(); }
-  catch (e) { console.error(e); return fail('Gương chưa thức dậy được — có thể mạng đang chập chờn. Hãy kiểm tra kết nối rồi thử lại. [' + ((e && e.message) || e) + ']'); }
+  try {
+    setHint('📷 Đang yêu cầu trình duyệt mở camera…');
+    await openCamera();
+  } catch (e) { return camError(e); }
+  try {
+    setHint('✨ Camera đã có hình. Đang tải bộ nhận diện…');
+    await loadModel();
+  } catch (e) {
+    console.error(e);
+    return fail('Camera đã mở nhưng bộ nhận diện chưa tải được: ' + ((e && e.message) || e));
+  }
   state = 'scan'; running = true; buf = []; goodFrames = 0;
+  setHint('👀 Hãy nhìn thẳng vào gương để bắt đầu soi.');
   say('Hãy nhìn thẳng vào gương, đừng cử động nhiều…');
   requestAnimationFrame(loop);
 }
