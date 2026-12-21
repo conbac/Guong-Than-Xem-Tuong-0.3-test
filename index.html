@@ -610,7 +610,7 @@ function detectTopic(q) {
     { keys:['jaw'], words:['cam','ham','dia cac'] },
     { keys:['shape'], words:['ngu hinh','hinh mat','khuon mat','dang mat'] }
   ];
-  const focusRule = focusRules.find(rule => rule.words.some(w => t.includes(w)));
+  const focusRule = focusRules.find(rule => rule.words.some(w => w.length <= 3 ? has(t, w) : t.includes(w)));
   const predictionWords = [
     'bao gio', 'khi nao', 'co giau khong', 'co phat tai khong',
     'co lay duoc', 'co ket hon', 'co thanh cong khong',
@@ -657,7 +657,8 @@ function buildReading(L, topic, dateStr, f, salt, profile = {}, question = '') {
   };
 
   const relevant = TRAITS.filter(t =>
-    (topic === 'chung' || topic === 'nay' || t.tags.includes(topic)) &&
+    (profile.focusKeys.length ? profile.focusKeys.includes(t.key) :
+      (topic === 'chung' || topic === 'nay' || t.tags.includes(topic))) &&
     FEATURE_OBS[t.key] && FEATURE_OBS[t.key][L[t.key]] &&
     (confidence[t.key] ?? 0) >= 0.68
   );
@@ -678,6 +679,14 @@ function buildReading(L, topic, dateStr, f, salt, profile = {}, question = '') {
     nay:'Về điều ngươi hỏi hôm nay, ta sẽ không biến một tỷ lệ khuôn mặt thành lời tiên đoán. Ta chỉ dùng quan sát ổn định để đưa ra một gợi ý thực tế.',
     chung:'Ta sẽ nói rõ điều camera đo được, rồi mới đối chiếu với quan niệm nhân tướng học truyền thống; điều chưa đủ căn cứ, ta không luận đoán.'
   };
+  if (profile.focusKeys.length) {
+    const askedParts = profile.focusKeys.map(k => labels[k]).filter(Boolean).join(', ');
+    paras.push({
+      text:'Ngươi đang hỏi cụ thể về ' + askedParts + (topic !== 'chung' ? ' trong khía cạnh ' + name : '') +
+        '. Ta sẽ tập trung vào đúng vùng ấy, không kéo lời luận sang chuyện khác.',
+      focus:'face'
+    });
+  }
   paras.push({ text: topicLead[topic] || topicLead.chung, focus:'face' });
 
   if (profile.prediction) {
