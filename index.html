@@ -735,45 +735,68 @@ $('#replayBtn').onclick = () => { if (lastSpokenText) speak(lastSpokenText); };
 /* ---------- camera + model ---------- */
 async function openCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    const e = new Error('insecure'); e.name = 'Insecure'; throw e;
+    const e = new Error('Trình duyệt không hỗ trợ camera hoặc trang không ở chế độ HTTPS.');
+    e.name = 'CameraAPIUnavailable'; throw e;
   }
 
-  // Ưu tiên camera trước nhưng để trình duyệt tự chọn độ phân giải phù hợp
-  // với điện thoại; một số máy không hỗ trợ constraints cứng 720x960.
-  const requestCamera = async () => navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: {
-      facingMode: { ideal: 'user' },
-      width: { ideal: 640 },
-      height: { ideal: 480 }
-    }
-  });
-
+  setHint('📷 Đang xin quyền truy cập camera…');
+  // Ưu tiên camera trước; nếu thiết bị không nhận constraints thì thử cấu hình tối giản.
+  let cameraStream;
   try {
-    stream = await requestCamera();
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 } }
+    });
   } catch (firstError) {
-    // Dự phòng cho trình duyệt/điện thoại không xử lý tốt facingMode.
-    console.warn('Thử mở camera với cấu hình dự phòng:', firstError);
-    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    console.warn('Camera cấu hình ưu tiên không mở được, thử cấu hình đơn giản:', firstError);
+    cameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
   }
 
+  stream = cameraStream;
   video.muted = true;
   video.autoplay = true;
   video.playsInline = true;
+  video.setAttribute('muted', '');
+  video.setAttribute('autoplay', '');
   video.setAttribute('playsinline', '');
-  video.srcObject = stream;
+  video.style.display = 'block';
 
-  // Chờ video nhận được metadata và khung hình thật trước khi chạy FaceMesh.
-  if (!video.videoWidth) {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('camera không gửi khung hình')), 10000);
-      video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
-      video.onerror = () => { clearTimeout(timer); reject(new Error('không đọc được luồng video')); };
-    });
-  }
-  await video.play();
-  if (!video.videoWidth || !video.videoHeight) {
-    throw new Error('camera đã mở nhưng chưa có hình ảnh');
+  // Đăng ký sự kiện TRƯỚC khi gắn stream để không bỏ lỡ loadedmetadata trên Android Chrome.
+  const waitForVideo = (events, timeoutMs, ready) => new Promise((resolve, reject) => {
+    let timer;
+    const cleanup = () => {
+      events.forEach(name => video.removeEventListener(name, check));
+      clearTimeout(timer);
+    };
+    const check = () => {
+      if (ready()) { cleanup(); resolve(); }
+    };
+    events.forEach(name => video.addEventListener(name, check));
+    timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Hết thời gian chờ khung hình camera (readyState=' + video.readyState +
+        ', kích thước=' + video.videoWidth + 'x' + video.videoHeight + ').'));
+    }, timeoutMs);
+    check();
+  });
+
+  const metadataReady = waitForVideo(['loadedmetadata', 'loadeddata', 'canplay'], 10000,
+    () => video.videoWidth > 0 && video.videoHeight > 0);
+  video.srcObject = cameraStream;
+  try {
+    await video.play();
+    await metadataReady;
+    // Đợi khung hình thực đầu tiên, không chỉ metadata.
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      await waitForVideo(['loadeddata', 'canplay'], 8000,
+        () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0);
+    }
+    setHint('✨ Camera đã kết nối. Đang khởi động nhận diện…');
+  } catch (e) {
+    cameraStream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+    throw e;
   }
 }
 function loadScript(src) {
