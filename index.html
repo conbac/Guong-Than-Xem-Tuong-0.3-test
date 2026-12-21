@@ -689,6 +689,7 @@ if (DEBUG) dbg.style.display = 'block';
 let faceMesh = null, busy = false, errCount = 0, stream = null, running = false, lastTs = 0, loopActive = false;
 let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
+let manualSpotOn = false; // Khai báo sớm để luồng khởi động và lời thoại luôn đọc được trạng thái nút soi.
 
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
@@ -1207,7 +1208,6 @@ const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, angle: 0, c
 let curLm = null, smoothLm = null;
 let landmarkVersion = 0, spotGeometryCache = null;
 let geometryMapOn = false;
-let manualSpotOn = false;
 const spotBtn = $('#spotToggle');
 spotBtn.onclick = () => {
   manualSpotOn = !manualSpotOn;
