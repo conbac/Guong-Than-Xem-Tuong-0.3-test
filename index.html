@@ -1377,7 +1377,6 @@ function drawSparkles(t) {
         spot.ry += (g.ry - spot.ry) * k;
         const da = Math.atan2(Math.sin(g.angle - spot.angle), Math.cos(g.angle - spot.angle));
         spot.angle += da * k;
-      }
     }
   }
   spot.a += (ta - spot.a) * 0.12;
