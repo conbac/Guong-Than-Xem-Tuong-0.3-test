@@ -597,7 +597,7 @@ function buildReading(L, topic, dateStr, f, salt) {
     && (confidence[t.key] ?? 0) >= 0.55);
   const selected = relevant.slice(0, 3);
   const paras = [{
-    text: 'Ta đã đối chiếu các điểm mốc khuôn mặt qua nhiều khung hình gần đây. Trước hết, ta sẽ mô tả những tỷ lệ camera ghi nhận được; phần nhân tướng học chỉ là biểu tượng dân gian để giải trí.',
+    text: 'Ta đã ghi nhận vài tỷ lệ trên khuôn mặt. Hãy cùng xem những nét nổi bật.',
     focus: 'face'
   }];
   const shapeText = SHAPE_OBS[L.shape] || SHAPE_OBS.mix;
@@ -605,13 +605,13 @@ function buildReading(L, topic, dateStr, f, salt) {
   if (f && Number.isFinite(f.tU) && Number.isFinite(f.eyeSpacing)) {
     const pc = v => Math.round(v * 100);
     paras.push({
-      text: 'Số đo tham khảo: thượng đình ' + pc(f.tU) + '%, trung đình ' + pc(f.tM) +
-        '%, hạ đình ' + pc(f.tL) + '%; khoảng cách hai mắt bằng ' +
+      text: 'Tỷ lệ tham khảo: trán ' + pc(f.tU) + '%, giữa mặt ' + pc(f.tM) +
+        '%, mũi–cằm ' + pc(f.tL) + '%. Khoảng cách hai mắt bằng ' +
         f.eyeSpacing.toFixed(2).replace('.', ',') + ' lần chiều rộng một mắt.',
       cls:'measure', focus:'face'
     });
   }
-  paras.push({ text: topic === 'nay' ? 'Về ngày hôm nay, gương mời ngươi suy ngẫm:' : 'Về ' + name + ', những nét camera ghi nhận là:', focus:'face' });
+  paras.push({ text: topic === 'nay' ? 'Một điều đáng suy ngẫm hôm nay:' : 'Về ' + name + ':', focus:'face' });
   if (!selected.length) {
     paras.push({ text:'Ánh sáng hoặc tư thế khiến một vài đường nét chưa đủ ổn định. Ta không muốn luận đoán vội; hãy giữ mặt thẳng, ánh sáng đều rồi thử lại.', cls:'note', focus:'face' });
   }
@@ -622,16 +622,16 @@ function buildReading(L, topic, dateStr, f, salt) {
       ? (L.thirds === 'U' ? 'thirdsU' : L.thirds === 'M' ? 'thirdsM' : L.thirds === 'L' ? 'thirdsL' : 'face')
       : (FEATURE_FOCUS[t.key] || 'face');
     paras.push({
-      text: '• ' + FEATURE_OBS[t.key][L[t.key]] + ' Mức nhất quán của các khung hình gần đây: ' + stabilityLabel(score) + '.',
+      text: '• ' + FEATURE_OBS[t.key][L[t.key]] + ' Độ ổn định: ' + stabilityLabel(score) + '.',
       cls:'trait', focus
     });
   });
   paras.push({
-    text:'Lưu ý: mức nhất quán chỉ cho biết số đo có ít thay đổi giữa các khung hình gần đây hay không; đó không phải xác suất nhận diện đúng hoặc kết luận khoa học về khuôn mặt.',
+    text:'Độ ổn định chỉ phản ánh số đo giữa các khung hình, không phải kết luận về con người.',
     cls:'note', focus:'face'
   });
   const noteKey = L.thirds !== 'B' ? 'thirds' : L.shape ? 'shape' : 'general';
-  paras.push({ text: CULTURAL_NOTE[noteKey] || CULTURAL_NOTE.general, cls:'note', focus:'face' });
+  paras.push({ text:'Nhân tướng học là quan niệm dân gian để tham khảo, không dự đoán chắc chắn tính cách hay vận mệnh.', cls:'note', focus:'face' });
   const advice = topic === 'tai'
     ? 'Nếu đang cân nhắc tiền bạc, hãy dựa vào ngân sách, thông tin kiểm chứng và mức rủi ro thực tế; đừng quyết định theo lời xem tướng.'
     : topic === 'tinh'
@@ -642,8 +642,7 @@ function buildReading(L, topic, dateStr, f, salt) {
     ? 'Hãy dành một khoảng nghỉ cho bản thân và tìm người đáng tin để trò chuyện khi cần.'
     : 'Hãy dùng lời gương như một câu hỏi tích cực để tự suy ngẫm, không phải lời tiên đoán.';
   paras.push({ text:'🪞 ' + advice, cls:'close', focus:'face' });
-  paras.push({ text:'✨ Tổng kết: camera chỉ ghi nhận hình dáng và tỷ lệ bề mặt trong điều kiện hiện tại. Giá trị của ngươi không được quyết định bởi những đường nét ấy.', cls:'close', focus:'face' });
-  paras.push({ text:NOTE_ALL, cls:'note' });
+  paras.push({ text:'✨ Hãy xem đây là gợi ý để suy ngẫm; giá trị của ngươi không nằm ở đường nét khuôn mặt.', cls:'close', focus:'face' });
   const cardText = selected.map(t => FEATURE_OBS[t.key][L[t.key]]).join(' ');
   return { paras, topic, name, closing:advice, cardText:cardText.slice(0,330) };
 }
@@ -693,6 +692,7 @@ let faceMesh = null, busy = false, errCount = 0, stream = null, running = false,
 let starting = false; // Khóa chống nhấn khởi động nhiều lần khi camera/model còn đang tải.
 let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
+let activeReadingParas = null, readingProgress = 0, stateBeforeLost = null;
 let manualSpotOn = false; // Khai báo sớm để luồng khởi động và lời thoại luôn đọc được trạng thái nút soi.
 
 function showScreen(id) {
@@ -702,12 +702,13 @@ function showScreen(id) {
 function setHint(t) { if (t !== lastHint) { hintEl.textContent = t; lastHint = t; } }
 
 /* ---------- gõ chữ từng nét ---------- */
-async function typeParas(paras) {
+async function typeParas(paras, startIndex = 0) {
   const tok = ++typingToken; skipTyping = false;
   speechEl.innerHTML = '';
   const useFocus = paras.some(p => p.focus);
   if (!useFocus) setSpot(manualSpotOn ? 'scan' : 'off');
-  for (const p of paras) {
+  for (let pi = startIndex; pi < paras.length; pi++) {
+    const p = paras[pi];
     const el = document.createElement('p');
     if (p.cls) el.className = p.cls;
     speechEl.appendChild(el);
@@ -727,6 +728,7 @@ async function typeParas(paras) {
     }
     el.textContent = t;
     bubble.scrollTop = bubble.scrollHeight;
+    if (paras === activeReadingParas) readingProgress = pi + 1;
   }
   if (useFocus) { await sleep(1400); if (tok === typingToken) setSpot(manualSpotOn ? 'scan' : 'off'); }
 }
@@ -992,10 +994,12 @@ function handleLandmarks(lm) {
       buf = [];
       window.__gtSamples = [];
       if (state === 'ready' || state === 'answered') {
+        stateBeforeLost = state;
         state = 'scan';
         actions.classList.remove('show');
         setSpot('off');
-        say('Ta chưa thấy rõ mặt ngươi nữa. Hãy nhìn thẳng vào gương, ta sẽ nhận diện lại.');
+        if ('speechSynthesis' in window) speechSynthesis.cancel();
+        say('Ta tạm mất dấu khuôn mặt. Hãy nhìn lại vào gương.');
         setHint('👀 Đưa mặt vào giữa gương nhé — đang chờ nhận diện lại.');
       }
     } else if (missingFrames > 10) {
@@ -1034,10 +1038,31 @@ function handleLandmarks(lm) {
   }
 
   if (state === 'scan' && goodFrames >= 15 && buf.length >= 8) {
-    state = 'ready';
-    const g = 'Ngươi đã đến… Hãy nói đi, ngươi muốn biết điều gì?';
-    say(g); speak(g);
-    setHint('✨ Đã nhận diện lại. Ngươi có thể hỏi Gương Thần.');
+    if (stateBeforeLost) {
+      const previousState = stateBeforeLost;
+      stateBeforeLost = null;
+      state = previousState;
+      setHint('✨ Ta đã nhận lại khuôn mặt. Ta sẽ tiếp tục từ đoạn đang dở.');
+      if (activeReadingParas && readingProgress < activeReadingParas.length) {
+        const remaining = activeReadingParas.slice(readingProgress)
+          .filter(p => p.cls !== 'note').map(p => p.text.replace(/^[•🪞]\s*/, '')).join(' ');
+        if (remaining) speak(remaining);
+        typeParas(activeReadingParas, readingProgress).then(() => {
+          if (state === 'answered') actions.classList.add('show');
+        });
+      } else {
+        const resumeText = previousState === 'ready'
+          ? 'Ta đã nhận lại ngươi. Hãy tiếp tục câu hỏi.'
+          : 'Ta đã nhận lại khuôn mặt. Ngươi có thể hỏi tiếp.';
+        say(resumeText); speak(resumeText);
+        if (previousState === 'answered') actions.classList.add('show');
+      }
+    } else {
+      state = 'ready';
+      const g = 'Ta đã nhận diện khuôn mặt. Ngươi muốn hỏi điều gì?';
+      say(g); speak(g);
+      setHint('✨ Đã nhận diện. Ngươi có thể hỏi Gương Thần.');
+    }
   }
 }
 
@@ -1088,6 +1113,8 @@ async function ask(raw) {
   window.__gtSamples = buf.slice(-24);
   const reading = buildReading(classify(med), det.topic, todayStr(), med, nextSalt());
   lastReading = reading;
+  activeReadingParas = reading.paras;
+  readingProgress = 0;
   state = 'answered';
   speak(reading.paras.filter(p => p.cls !== 'note').map(p => p.text.replace(/^[•🪞]\s*/, '')).join(' '));
   await typeParas(reading.paras);
