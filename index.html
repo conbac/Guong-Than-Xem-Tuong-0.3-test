@@ -837,7 +837,7 @@ async function typeParas(paras, startIndex = 0, startChar = 0) {
       el.textContent = t.slice(0, end);
       if (paras === activeReadingParas) readingCharProgress = end;
       bubble.scrollTop = bubble.scrollHeight;
-      await sleep(26);
+      await sleep(12);
     }
     el.textContent = t;
     bubble.scrollTop = bubble.scrollHeight;
