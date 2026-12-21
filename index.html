@@ -1174,23 +1174,23 @@ function sizeSparkles() {
 }
 window.addEventListener('resize', sizeSparkles);
 /* ---------- luồng sáng soi chiếu khuôn mặt ---------- */
-const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, r: 0, a: 0 };
+const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, a: 0 };
 let curLm = null;
-const REGION = {            // pts: landmark làm tâm, r: bán kính theo bề ngang mặt
-  eyes:    { pts: [33, 263, 133, 362], r: 0.46, label: 'đôi mắt' },
-  eyeTail: { pts: [33, 263],           r: 0.34, label: 'đuôi mắt (ngư vĩ)' },
-  browGap: { pts: [105, 159, 334, 386], r: 0.42, label: 'khoảng giữa mày và mắt (điền trạch)' },
-  glabella:{ pts: [9, 168, 107, 336],  r: 0.26, label: 'ấn đường (giữa hai chân mày)' },
-  spacing: { pts: [133, 362, 168],     r: 0.38, label: 'khoảng cách giữa hai mắt' },
-  brow:    { pts: [105, 334, 70, 300], r: 0.46, label: 'đôi mày' },
-  noseW:   { pts: [129, 358, 98, 327], r: 0.30, label: 'cánh mũi' },
-  noseL:   { pts: [168, 1, 2],         r: 0.32, label: 'sống mũi' },
-  mouth:   { pts: [61, 291, 0, 17],    r: 0.36, label: 'đôi môi' },
-  jaw:     { pts: [172, 397, 152, 148, 377], r: 0.50, label: 'đường hàm và cằm' },
-  thirdsU: { pts: [10, 9],             r: 0.46, label: 'vùng trán (thượng đình)' },
-  thirdsM: { pts: [168, 2],            r: 0.40, label: 'vùng mũi và gò má (trung đình)' },
-  thirdsL: { pts: [2, 152],            r: 0.46, label: 'vùng miệng và cằm (hạ đình)' },
-  face:    { pts: [10, 152, 234, 454], r: 0,    label: 'toàn bộ khuôn mặt' }
+const REGION = { // Mỗi vùng dùng đường bao landmark riêng, không dùng một bán kính chung.
+  eyes:    { pts: [33, 133, 159, 145, 153, 154, 155, 263, 362, 386, 374, 380, 381, 382], padX: .035, padY: .045, minX: .12, minY: .065, label: 'đôi mắt' },
+  eyeTail: { pts: [33, 133, 263, 362, 246, 466], padX: .025, padY: .035, minX: .09, minY: .055, label: 'đuôi mắt (ngư vĩ)' },
+  browGap: { pts: [70, 105, 107, 159, 145, 133, 300, 334, 336, 386, 374, 362], padX: .025, padY: .025, minX: .12, minY: .07, label: 'khoảng giữa mày và mắt (điền trạch)' },
+  glabella:{ pts: [107, 336, 9, 168, 6, 197], padX: .035, padY: .035, minX: .07, minY: .07, label: 'ấn đường (giữa hai chân mày)' },
+  spacing: { pts: [133, 362, 168, 6, 197], padX: .025, padY: .035, minX: .12, minY: .06, label: 'khoảng cách giữa hai mắt' },
+  brow:    { pts: [70, 63, 105, 66, 107, 336, 296, 334, 293, 300], padX: .025, padY: .025, minX: .13, minY: .055, label: 'đôi mày' },
+  noseW:   { pts: [129, 98, 97, 2, 326, 327, 358, 278], padX: .025, padY: .035, minX: .075, minY: .06, label: 'cánh mũi' },
+  noseL:   { pts: [168, 6, 197, 195, 5, 4, 1, 19, 94, 2], padX: .035, padY: .025, minX: .065, minY: .13, label: 'sống mũi' },
+  mouth:   { pts: [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 314, 17, 84, 181, 91, 146], padX: .025, padY: .035, minX: .10, minY: .065, label: 'đôi môi' },
+  jaw:     { pts: [234, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 397, 454], padX: .035, padY: .025, minX: .22, minY: .14, label: 'đường hàm và cằm' },
+  thirdsU: { pts: [10, 338, 297, 332, 284, 251, 389, 356, 127, 162, 21, 54, 103, 67, 109], padX: .035, padY: .025, minX: .30, minY: .15, label: 'vùng trán (thượng đình)' },
+  thirdsM: { pts: [168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 327, 358, 129, 203, 423, 50, 280], padX: .035, padY: .035, minX: .20, minY: .17, label: 'vùng mũi và gò má (trung đình)' },
+  thirdsL: { pts: [2, 164, 0, 17, 152, 148, 377, 378, 379, 400, 176, 150], padX: .035, padY: .035, minX: .20, minY: .15, label: 'vùng miệng và cằm (hạ đình)' },
+  face:    { pts: [10, 152, 234, 454], padX: .0, padY: .0, minX: .62, minY: .62, label: 'toàn bộ khuôn mặt' }
 };
 function setSpot(mode, key) {
   spot.mode = mode;
@@ -1208,17 +1208,28 @@ function lmToCanvas(p, w, h) {          // landmark chuẩn hoá -> toạ độ 
 }
 function spotTarget(w, h) {
   const lm = curLm;
-  if (!lm || !video.videoWidth) return { cx: w * 0.5, cy: h * 0.46, fr: w * 0.62, top: h * 0.2, bot: h * 0.8, reg: () => ({ cx: w * 0.5, cy: h * 0.46, r: w * 0.5 }) };
+  if (!lm || !video.videoWidth) return {
+    cx: w * .5, cy: h * .46, rx: w * .31, ry: h * .39,
+    top: h * .2, bot: h * .8,
+    reg: () => ({ cx: w * .5, cy: h * .46, rx: w * .31, ry: h * .39 })
+  };
   const pt = i => lmToCanvas(lm[i], w, h);
   const fw = Math.abs(pt(234).x - pt(454).x), top = pt(10).y, bot = pt(152).y;
-  const center = pts => { let x = 0, y = 0; pts.forEach(i => { const q = pt(i); x += q.x; y += q.y; }); return { cx: x / pts.length, cy: y / pts.length }; };
   const reg = key => {
-    const g = REGION[key] || REGION.face, c = center(g.pts);
-    c.r = g.r ? fw * g.r : Math.max(fw, bot - top) * 0.62;
-    return c;
+    const g = REGION[key] || REGION.face;
+    const points = g.pts.map(pt);
+    const xs = points.map(p => p.x), ys = points.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    return {
+      cx: (minX + maxX) / 2,
+      cy: (minY + maxY) / 2,
+      rx: Math.max((maxX - minX) / 2 + fw * g.padX, fw * g.minX),
+      ry: Math.max((maxY - minY) / 2 + fw * g.padY, fw * g.minY)
+    };
   };
   const f = reg('face');
-  return { cx: f.cx, cy: f.cy, fr: f.r, top, bot, reg };
+  return { cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry, fr: Math.max(f.rx, f.ry), top, bot, reg };
 }
 
 function drawSparkles(t) {
@@ -1232,24 +1243,40 @@ function drawSparkles(t) {
     tg = spotTarget(w, h);
     g = spot.mode === 'scan' ? { cx: tg.cx, cy: tg.cy, r: tg.fr } : tg.reg(spot.key);
     ta = 1;
-    if (spot.a < 0.02) { spot.cx = g.cx; spot.cy = g.cy; spot.r = g.r; }   // vừa bật: hiện tại chỗ, không bay từ góc
-    spot.cx += (g.cx - spot.cx) * 0.045; spot.cy += (g.cy - spot.cy) * 0.045; spot.r += (g.r - spot.r) * 0.045;
+    if (spot.a < 0.02) { spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; }
+    spot.cx += (g.cx - spot.cx) * 0.045;
+    spot.cy += (g.cy - spot.cy) * 0.045;
+    spot.rx += (g.rx - spot.rx) * 0.045;
+    spot.ry += (g.ry - spot.ry) * 0.045;
   }
   spot.a += (ta - spot.a) * 0.12;
   if (spot.a > 0.01) {
     const a = spot.a;
-    const sx = spot.cx + Math.sin(t / 1100) * spot.r * 0.10, sy = spot.cy + Math.cos(t / 1400) * spot.r * 0.07;
+    const sx = spot.cx + Math.sin(t / 1100) * spot.rx * 0.08;
+    const sy = spot.cy + Math.cos(t / 1400) * spot.ry * 0.07;
     sctx.save();
     sctx.fillStyle = 'rgba(6,3,22,' + (0.58 * a).toFixed(3) + ')';
     sctx.fillRect(0, 0, w, h);
     sctx.globalCompositeOperation = 'destination-out';
-    const hole = sctx.createRadialGradient(sx, sy, spot.r * 0.4, sx, sy, spot.r);
-    hole.addColorStop(0, 'rgba(0,0,0,' + a.toFixed(3) + ')'); hole.addColorStop(1, 'rgba(0,0,0,0)');
-    sctx.fillStyle = hole; sctx.fillRect(0, 0, w, h);
+    sctx.save();
+    sctx.translate(sx, sy);
+    sctx.scale(1, spot.ry / Math.max(1, spot.rx));
+    const hole = sctx.createRadialGradient(0, 0, spot.rx * 0.38, 0, 0, spot.rx);
+    hole.addColorStop(0, 'rgba(0,0,0,' + a.toFixed(3) + ')');
+    hole.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = hole;
+    sctx.fillRect(-spot.rx, -spot.rx, spot.rx * 2, spot.rx * 2);
+    sctx.restore();
     sctx.globalCompositeOperation = 'lighter';
-    const glow = sctx.createRadialGradient(sx, sy, 0, sx, sy, spot.r);
-    glow.addColorStop(0, 'rgba(255,232,160,' + (0.26 * a).toFixed(3) + ')'); glow.addColorStop(1, 'rgba(255,232,160,0)');
-    sctx.fillStyle = glow; sctx.fillRect(0, 0, w, h);
+    sctx.save();
+    sctx.translate(sx, sy);
+    sctx.scale(1, spot.ry / Math.max(1, spot.rx));
+    const glow = sctx.createRadialGradient(0, 0, 0, 0, 0, spot.rx);
+    glow.addColorStop(0, 'rgba(255,232,160,' + (0.26 * a).toFixed(3) + ')');
+    glow.addColorStop(1, 'rgba(255,232,160,0)');
+    sctx.fillStyle = glow;
+    sctx.fillRect(-spot.rx, -spot.rx, spot.rx * 2, spot.rx * 2);
+    sctx.restore();
     if (spot.mode === 'scan' && tg) {                       // vạch sáng quét từ trán xuống cằm rồi quay lại
       const p = (t / 3400) % 2, k = p < 1 ? p : 2 - p;
       const y = tg.top + (tg.bot - tg.top) * k, bh = h * 0.09;
