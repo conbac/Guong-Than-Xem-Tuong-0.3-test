@@ -589,89 +589,169 @@ function confidenceFor(L, samples) {
   return out;
 }
 
-function buildReading(L, topic, dateStr, f, salt) {
+function detectTopic(q) {
+  const t = norm(q);
+  if (CRISIS.some(w => has(t, w))) return { topic: 'chung', flag: 'crisis', focusKeys: [], prediction: false };
+  if (HEALTH.some(w => has(t, w))) return { topic: 'chung', flag: 'health', focusKeys: [], prediction: false };
+
+  let topic = 'chung', bestN = 0;
+  for (const k of Object.keys(KW)) {
+    const n = KW[k].filter(w => has(t, w)).length;
+    if (n > bestN) { topic = k; bestN = n; }
+  }
+
+  const focusRules = [
+    { keys:['thirds'], words:['tam dinh','thuong dinh','trung dinh','ha dinh','tran'] },
+    { keys:['glabella'], words:['an duong','giua hai may','giua long may'] },
+    { keys:['slant','open'], words:['duoi mat','khoe mat','mat'] },
+    { keys:['browShape','browLen','browGap'], words:['long may','chan may','khoang may'] },
+    { keys:['noseW','noseL'], words:['canh mui','song mui','mui'] },
+    { keys:['mouthW','lip','smile'], words:['khoe moi','doi moi','moi','mieng'] },
+    { keys:['jaw'], words:['cam','ham','dia cac'] },
+    { keys:['shape'], words:['ngu hinh','hinh mat','khuon mat','dang mat'] }
+  ];
+  const focusRule = focusRules.find(rule => rule.words.some(w => t.includes(w)));
+  const predictionWords = [
+    'bao gio', 'khi nao', 'co giau khong', 'co phat tai khong',
+    'co lay duoc', 'co ket hon', 'co thanh cong khong',
+    'van menh', 'so menh', 'hau van', 'tien van', 'trung van',
+    'co may man khong', 'tuong lai'
+  ];
+  return {
+    topic,
+    flag: null,
+    focusKeys: focusRule ? focusRule.keys : [],
+    prediction: predictionWords.some(w => t.includes(w))
+  };
+}
+
+function buildReading(L, topic, dateStr, f, salt, profile = {}, question = '') {
   const name = TOPIC_NAME[topic] || TOPIC_NAME.chung;
-  const confidence = confidenceFor(L, window.__gtSamples || []);
-  const relevant = TRAITS.filter(t => (topic === 'chung' || topic === 'nay' || t.tags.includes(topic))
-    && FEATURE_OBS[t.key] && FEATURE_OBS[t.key][L[t.key]]
-    && (confidence[t.key] ?? 0) >= 0.55);
-  const selected = relevant.slice(0, 3);
-  const paras = [{
-    text: 'Ta đã ghi nhận vài tỷ lệ trên khuôn mặt. Hãy cùng xem những nét nổi bật.',
-    focus: 'face'
-  }];
-  const shapeText = SHAPE_OBS[L.shape] || SHAPE_OBS.mix;
-  paras.push({ text: shapeText, cls:'trait', focus:'face' });
-  if (f && Number.isFinite(f.tU) && Number.isFinite(f.eyeSpacing)) {
+  const samples = window.__gtSamples || [];
+  const confidence = confidenceFor(L, samples);
+  const stabilityLabel = score => score >= 0.82 ? 'ổn định tốt' : score >= 0.68 ? 'khá ổn định' : 'chưa đủ ổn định';
+  const labels = {
+    thirds:'Tam đình', spacing:'Ngũ nhãn', open:'Mắt – Giám sát quan',
+    slant:'Đuôi mắt', browGap:'Khoảng mày–mắt', browShape:'Hình lông mày',
+    browLen:'Chiều dài lông mày', glabella:'Ấn đường – Mệnh cung',
+    noseW:'Cánh mũi – Tài bạch cung', noseL:'Sống mũi – Thẩm biện quan',
+    mouthW:'Miệng – Xuất nạp quan', lip:'Môi', smile:'Khóe miệng',
+    jaw:'Cằm – Địa các', shape:'Ngũ hình'
+  };
+  const traditional = {
+    thirds:'Tam đình chia khuôn mặt thành thượng đình (trán), trung đình (khoảng mày đến mũi) và hạ đình (mũi đến cằm). Cách luận cổ chú trọng sự cân xứng và tương quan của cả ba phần; không nên lấy một phần dài hay ngắn để kết luận tiền vận, trung vận hoặc hậu vận.',
+    spacing:'Ngũ nhãn là phép nhìn tỷ lệ ngang của khuôn mặt, trong đó khoảng cách và độ rộng các mắt được đặt trong bố cục tổng thể. Đây là quy ước hình tướng, không phải thước đo tính cách hay năng lực.',
+    open:'Mắt được xếp vào Giám sát quan trong hệ Ngũ quan. Cổ pháp còn xét thần, khí, ánh nhìn và sự hài hòa với các bộ phận khác; độ mở mí mắt do camera đo chỉ là một lát cắt rất nhỏ.',
+    slant:'Đường đuôi mắt chỉ mô tả một góc hình học. Một số lối xem tướng đặt vùng đuôi mắt gần khu vực Phu thê cung, nhưng muốn bàn về cung vị phải xét toàn vùng thái dương và tổng thể, không thể suy chuyện hôn nhân từ độ chếch khóe mắt.',
+    browGap:'Khoảng mày–mắt là một tỷ lệ hình học. Trong các bản đồ cung vị, vùng quanh mắt có thể được phân chia thành những khu vực nhỏ; riêng khoảng cách này không đủ để kết luận Điền trạch hay gia cảnh.',
+    browShape:'Lông mày thuộc một trong các bộ phận được xét trong Ngũ quan; hình dáng và độ hài hòa thường được đọc cùng mắt, ấn đường và thần sắc. Không nên biến một dáng mày thành kết luận về đạo đức hay tính nết.',
+    browLen:'Một số sách tướng liên hệ vùng lông mày với Bảo thọ quan và Huynh đệ cung. Tuy vậy, độ dài lông mày đơn lẻ không cho biết quan hệ anh em hay số lượng quý nhân.',
+    glabella:'Ấn đường nằm giữa hai đầu mày, thường được gắn với Mệnh cung trong bản đồ Thập nhị cung. Cổ pháp còn xét độ rộng, độ sáng và sự thông thoáng của cả vùng; camera hiện chỉ đo khoảng cách nên không thể luận vận mệnh.',
+    noseW:'Mũi thường được gắn với Tài bạch cung. Phép luận truyền thống quan sát cả sơn căn, sống mũi, chuẩn đầu và hai cánh mũi; số đo độ rộng cánh mũi hiện tại không đại diện cho toàn bộ cung Tài bạch và không dự báo giàu nghèo.',
+    noseL:'Mũi thuộc Thẩm biện quan trong hệ Ngũ quan. Muốn luận theo lối cổ phải xem cấu trúc tổng thể từ sơn căn đến chuẩn đầu, độ ngay và sự hài hòa với trán, miệng; một tỷ lệ chiều dài không thể nói lên thành bại.',
+    mouthW:'Miệng được gọi là Xuất nạp quan trong hệ Ngũ quan. Cổ pháp quan tâm hình thế và sự cân đối của môi miệng; chiều rộng đo được không chứng minh khả năng giao tiếp, tài ăn nói hay lộc tiền bạc.',
+    lip:'Môi là một phần của Xuất nạp quan. Những mô tả cổ truyền về môi cần được hiểu như ngôn ngữ biểu tượng, không thể dùng độ dày môi để kết luận mức độ chung thủy, tình cảm hay nhân cách.',
+    smile:'Khóe môi thay đổi theo biểu cảm, ánh sáng và thời điểm chụp. Đây là dấu hiệu động, không nên dùng một khung hình để suy ra tính cách hoặc vận trình.',
+    jaw:'Cằm và vùng hàm thường được xem trong khái niệm Địa các; một số bản đồ đặt khu vực này gần Nô bộc cung. Cần quan sát toàn vùng cằm, hàm và tương quan khuôn mặt; tỷ lệ hàm không dự báo hậu vận hay khả năng được người khác nâng đỡ.',
+    shape:'Ngũ hình là cách phân loại hình thế theo các biểu tượng Kim, Mộc, Thủy, Hỏa, Thổ; các sách và trường phái có cách quy loại khác nhau. Bộ phân loại hình học của ứng dụng chỉ gợi nhóm tỷ lệ gần đúng, chưa đủ để khẳng định một mệnh hình.'
+  };
+
+  const relevant = TRAITS.filter(t =>
+    (topic === 'chung' || topic === 'nay' || t.tags.includes(topic)) &&
+    FEATURE_OBS[t.key] && FEATURE_OBS[t.key][L[t.key]] &&
+    (confidence[t.key] ?? 0) >= 0.68
+  );
+  let selected = relevant.slice().sort((a,b) =>
+    (profile.focusKeys.includes(b.key) ? 1 : 0) - (profile.focusKeys.includes(a.key) ? 1 : 0)
+  );
+  if (profile.focusKeys.length) {
+    selected = selected.filter(t => profile.focusKeys.includes(t.key));
+  }
+  selected = selected.slice(0, 3);
+
+  const paras = [];
+  const topicLead = {
+    tinh:'Về tình duyên, ta sẽ phân biệt điều camera thật sự ghi nhận với cách người xưa diễn giải biểu tượng; khuôn mặt không thể cho biết một người khác có yêu ngươi hay không.',
+    nghiep:'Về sự nghiệp, nhân tướng học cổ thường nhìn bố cục tổng thể chứ không dựa một nét riêng. Năng lực và thành công vẫn phải xét qua kỹ năng, lựa chọn và hoàn cảnh thực tế.',
+    tai:'Về tài lộc, mũi thường được nhắc đến qua Tài bạch cung, nhưng khuôn mặt không thể đoán thu nhập, tài sản hay khả năng đầu tư của ngươi.',
+    binh:'Về bình an, ta có thể cùng ngươi suy ngẫm qua biểu tượng truyền thống; không thể đọc sức khỏe hay trạng thái tinh thần từ hình dáng khuôn mặt.',
+    nay:'Về điều ngươi hỏi hôm nay, ta sẽ không biến một tỷ lệ khuôn mặt thành lời tiên đoán. Ta chỉ dùng quan sát ổn định để đưa ra một gợi ý thực tế.',
+    chung:'Ta sẽ nói rõ điều camera đo được, rồi mới đối chiếu với quan niệm nhân tướng học truyền thống; điều chưa đủ căn cứ, ta không luận đoán.'
+  };
+  paras.push({ text: topicLead[topic] || topicLead.chung, focus:'face' });
+
+  if (profile.prediction) {
+    const boundary = topic === 'tai'
+      ? 'Không thể xác định khi nào giàu hay có phát tài từ tướng mặt. Muốn đánh giá tài chính, cần xem thu nhập, chi tiêu, tài sản, nợ và mức chịu rủi ro.'
+      : topic === 'tinh'
+      ? 'Không thể xác định khi nào kết hôn, người nào sẽ đến hay một người có chung tình chỉ từ khuôn mặt. Điều đáng tin hơn là sự tôn trọng, nhất quán và cách hai người giải quyết bất đồng.'
+      : topic === 'nghiep'
+      ? 'Không thể dự báo thời điểm thăng chức hay thành công bằng tướng mặt. Những yếu tố thực tế là năng lực, kết quả công việc, nhu cầu thị trường và cơ hội.'
+      : 'Ta không thể định ngày tháng hay khẳng định số mệnh qua hình dáng khuôn mặt; ta chỉ có thể giúp ngươi nhìn vấn đề theo hướng thực tế hơn.';
+    paras.push({ text: boundary, cls:'note', focus:'face' });
+  }
+
+  if (f && Number.isFinite(f.tU) && Number.isFinite(f.tM) && Number.isFinite(f.tL) && !profile.focusKeys.length) {
     const pc = v => Math.round(v * 100);
     paras.push({
-      text: 'Tỷ lệ tham khảo: trán ' + pc(f.tU) + '%, giữa mặt ' + pc(f.tM) +
-        '%, mũi–cằm ' + pc(f.tL) + '%. Khoảng cách hai mắt bằng ' +
-        f.eyeSpacing.toFixed(2).replace('.', ',') + ' lần chiều rộng một mắt.',
+      text:'Số đo tham khảo của ba vùng: thượng đình ' + pc(f.tU) +
+        '%, trung đình ' + pc(f.tM) + '%, hạ đình ' + pc(f.tL) +
+        '%. Đây là tỷ lệ hình học trên khung hình, không phải điểm số vận mệnh.',
       cls:'measure', focus:'face'
     });
   }
-  paras.push({ text: topic === 'nay' ? 'Một điều đáng suy ngẫm hôm nay:' : 'Về ' + name + ':', focus:'face' });
+
   if (!selected.length) {
-    paras.push({ text:'Ánh sáng hoặc tư thế khiến một vài đường nét chưa đủ ổn định. Ta không muốn luận đoán vội; hãy giữ mặt thẳng, ánh sáng đều rồi thử lại.', cls:'note', focus:'face' });
-  }
-  const stabilityLabel = score => score >= 0.82 ? 'nhất quán tốt' : score >= 0.68 ? 'khá nhất quán' : 'còn dao động';
-  selected.forEach(t => {
-    const score = confidence[t.key] || 0;
-    const focus = t.key === 'thirds'
-      ? (L.thirds === 'U' ? 'thirdsU' : L.thirds === 'M' ? 'thirdsM' : L.thirds === 'L' ? 'thirdsL' : 'face')
-      : (FEATURE_FOCUS[t.key] || 'face');
+    const focusName = profile.focusKeys.length ? profile.focusKeys.map(k => labels[k]).filter(Boolean).join(', ') : '';
     paras.push({
-      text: '• ' + FEATURE_OBS[t.key][L[t.key]] + ' Độ ổn định: ' + stabilityLabel(score) + '.',
-      cls:'trait', focus
+      text: focusName
+        ? 'Vùng ' + focusName + ' chưa có số đo đủ ổn định trong các khung hình hiện tại. Ta không muốn lấy dữ liệu chập chờn để luận sai; hãy giữ mặt thẳng và ánh sáng đều rồi thử lại.'
+        : 'Các nét hiện đo chưa đạt độ ổn định cần thiết để đối chiếu sâu. Ta thà nói ít mà chắc, không ghép lời phán chung chung.',
+      cls:'note', focus:'face'
     });
-  });
-  paras.push({
-    text:'Độ ổn định chỉ phản ánh số đo giữa các khung hình, không phải kết luận về con người.',
-    cls:'note', focus:'face'
-  });
-  const noteKey = L.thirds !== 'B' ? 'thirds' : L.shape ? 'shape' : 'general';
-  paras.push({ text:'Nhân tướng học là quan niệm dân gian để tham khảo, không dự đoán chắc chắn tính cách hay vận mệnh.', cls:'note', focus:'face' });
+  } else {
+    selected.forEach(t => {
+      const score = confidence[t.key] || 0;
+      const focus = t.key === 'thirds'
+        ? (L.thirds === 'U' ? 'thirdsU' : L.thirds === 'M' ? 'thirdsM' : L.thirds === 'L' ? 'thirdsL' : 'face')
+        : (FEATURE_FOCUS[t.key] || 'face');
+      paras.push({
+        text:'Quan sát: ' + FEATURE_OBS[t.key][L[t.key]] +
+          ' Độ ổn định phép đo: ' + stabilityLabel(score) + '.',
+        cls:'trait', focus
+      });
+      paras.push({
+        text:'Đối chiếu cổ pháp – ' + labels[t.key] + ': ' + (traditional[t.key] || traditional.shape),
+        cls:'note', focus
+      });
+    });
+    if (selected.length >= 2) {
+      const names = selected.map(t => labels[t.key]).join(' và ');
+      paras.push({
+        text:'Luận gộp: khi đặt ' + names + ' cạnh nhau, cách đọc thận trọng là xem chúng như những phần của cùng một bố cục, không tách một nét thành lời kết luận. Dữ liệu hiện tại cho phép mô tả hình thế; nó không chứng minh tính cách, tình cảm hay tương lai.',
+        cls:'trait', focus:'face'
+      });
+    }
+  }
+
   const advice = topic === 'tai'
-    ? 'Nếu đang cân nhắc tiền bạc, hãy dựa vào ngân sách, thông tin kiểm chứng và mức rủi ro thực tế; đừng quyết định theo lời xem tướng.'
+    ? 'Hãy bắt đầu từ ba con số thật: thu nhập ròng, chi phí cố định và khoản dự phòng. Chỉ cân nhắc đầu tư sau khi hiểu rõ rủi ro và không dùng tiền cần cho sinh hoạt.'
     : topic === 'tinh'
-    ? 'Một mối quan hệ tốt được nuôi dưỡng bằng sự tôn trọng, giao tiếp và hành động của cả hai người.'
+    ? 'Hãy nhìn vào ba điều có thể kiểm chứng: người ấy có tôn trọng ranh giới của ngươi, giữ lời và cùng ngươi giải quyết bất đồng hay không.'
     : topic === 'nghiep'
-    ? 'Bước tiến nghề nghiệp đến từ kỹ năng, sự chuẩn bị và cơ hội thực tế; hãy chọn một việc nhỏ có thể bắt đầu hôm nay.'
+    ? 'Chọn một kỹ năng gắn với mục tiêu nghề nghiệp, tạo một kết quả đo được trong 30 ngày và xin phản hồi từ người có kinh nghiệm.'
     : topic === 'binh'
-    ? 'Hãy dành một khoảng nghỉ cho bản thân và tìm người đáng tin để trò chuyện khi cần.'
-    : 'Hãy dùng lời gương như một câu hỏi tích cực để tự suy ngẫm, không phải lời tiên đoán.';
-  paras.push({ text:'🪞 ' + advice, cls:'close', focus:'face' });
-  paras.push({ text:'✨ Hãy xem đây là gợi ý để suy ngẫm; giá trị của ngươi không nằm ở đường nét khuôn mặt.', cls:'close', focus:'face' });
+    ? 'Hãy gọi tên điều đang khiến ngươi bận lòng, chọn một việc nhỏ có thể xử lý hôm nay và tìm người đáng tin để chia sẻ khi cần.'
+    : topic === 'nay'
+    ? 'Chọn một việc quan trọng nhất trong hôm nay, chia nó thành bước nhỏ và hoàn thành bước đầu tiên trước khi ôm thêm việc mới.'
+    : 'Hãy dùng lời gương như một câu hỏi để tự soi lại lựa chọn; quyết định cuối cùng nên dựa trên sự việc, dữ kiện và giá trị của chính ngươi.';
+  paras.push({ text:'🪞 Lời khuyên thực tế: ' + advice, cls:'close', focus:'face' });
+  paras.push({ text:'✨ Nhân tướng học là di sản quan niệm dân gian để tham khảo, không phải công cụ khoa học dự đoán số phận. Giá trị của ngươi không nằm ở đường nét khuôn mặt.', cls:'close', focus:'face' });
+
   const cardText = selected.map(t => FEATURE_OBS[t.key][L[t.key]]).join(' ');
   return { paras, topic, name, closing:advice, cardText:cardText.slice(0,330) };
 }
 
-/* ---------- hiểu câu hỏi ---------- */
-const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
-const has = (t, w) => new RegExp('(^|[^a-z0-9])' + w + '([^a-z0-9]|$)').test(t);
-
-const KW = {
-  tinh: ['tinh yeu', 'nguoi yeu', 'yeu', 'crush', 'hon nhan', 'ket hon', 'chong', 'vo', 'ban trai', 'ban gai', 'tinh duyen', 'duyen', 'hen ho', 'that tinh', 'nguoi thuong', 'tha thu'],
-  nghiep: ['su nghiep', 'cong viec', 'viec lam', 'thang chuc', 'sep', 'kinh doanh', 'khoi nghiep', 'hoc', 'thi', 'du an', 'xin viec', 'nghe nghiep', 'phong van', 'dong nghiep'],
-  tai: ['tien', 'tai loc', 'giau', 'luong', 'dau tu', 'chung khoan', 'trade', 'forex', 'lam an', 'loi nhuan', 'tai chinh', 'may man'],
-  binh: ['binh an', 'binh yen', 'hanh phuc', 'lo lang', 'tuong lai', 'ap luc', 'met moi', 'buon', 'tam trang'],
-  nay: ['hom nay', 'ngay mai', 'tuan nay', 'thang nay', 'nam nay', 'sap toi']
-};
-const CRISIS = ['tu tu', 'tu sat', 'muon chet', 'chet di', 'khong muon song', 'ket thuc cuoc doi', 'tu lam hai', 'het muon song'];
-const HEALTH = ['benh', 'suc khoe', 'ung thu', 'mang thai', 'co thai', 'bac si', 'chan doan', 'thuoc men'];
-
-function detectTopic(q) {
-  const t = norm(q).replace(/yeu cau/g, '');
-  if (CRISIS.some(w => has(t, w))) return { topic: 'chung', flag: 'crisis' };
-  if (HEALTH.some(w => has(t, w))) return { topic: 'chung', flag: 'health' };
-  let best = 'chung', bestN = 0;
-  for (const k of Object.keys(KW)) {
-    const n = KW[k].filter(w => has(t, w)).length;
-    if (n > bestN) { best = k; bestN = n; }
-  }
-  return { topic: best, flag: null };
-}
 /*PURE:END*/
 
 /* ===================================================================
@@ -1125,7 +1205,7 @@ async function ask(raw) {
 
   const med = median(buf);
   window.__gtSamples = buf.slice(-24);
-  const reading = buildReading(classify(med), det.topic, todayStr(), med, nextSalt());
+  const reading = buildReading(classify(med), det.topic, todayStr(), med, nextSalt(), det, q);
   lastReading = reading;
   activeReadingParas = reading.paras;
   readingProgress = 0;
