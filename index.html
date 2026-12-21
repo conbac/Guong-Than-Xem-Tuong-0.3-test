@@ -1241,7 +1241,7 @@ function drawSparkles(t) {
   let ta = 0, tg = null, g = null;
   if (spot.mode !== 'off') {
     tg = spotTarget(w, h);
-    g = spot.mode === 'scan' ? { cx: tg.cx, cy: tg.cy, r: tg.fr } : tg.reg(spot.key);
+    g = spot.mode === 'scan' ? { cx: tg.cx, cy: tg.cy, rx: tg.rx, ry: tg.ry } : tg.reg(spot.key);
     ta = 1;
     if (spot.a < 0.02) { spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; }
     spot.cx += (g.cx - spot.cx) * 0.045;
