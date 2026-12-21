@@ -1322,7 +1322,7 @@ function drawSparkles(t) {
     sctx.save();
     sctx.translate(sx, sy);
     sctx.rotate(spot.angle);
-    sctx.scale(1, spot.ry / Math.max(1, spot.rx));
+    if (!(spot.mode === 'focus' && spot.contour.length >= 3)) sctx.scale(1, spot.ry / Math.max(1, spot.rx));
     if (spot.mode === 'focus' && spot.contour.length >= 3) {
       sctx.beginPath();
       spot.contour.forEach((p, i) => i ? sctx.lineTo(p.x, p.y) : sctx.moveTo(p.x, p.y));
@@ -1344,7 +1344,7 @@ function drawSparkles(t) {
     sctx.save();
     sctx.translate(sx, sy);
     sctx.rotate(spot.angle);
-    sctx.scale(1, spot.ry / Math.max(1, spot.rx));
+    if (!(spot.mode === 'focus' && spot.contour.length >= 3)) sctx.scale(1, spot.ry / Math.max(1, spot.rx));
     if (spot.mode === 'focus' && spot.contour.length >= 3) {
       sctx.beginPath();
       spot.contour.forEach((p, i) => i ? sctx.lineTo(p.x, p.y) : sctx.moveTo(p.x, p.y));
