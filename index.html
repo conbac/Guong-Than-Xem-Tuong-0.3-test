@@ -951,6 +951,7 @@ function softHint(t) {
   if (state === 'scan' || state === 'ready') setHint(t);
 }
 function handleLandmarks(lm) {
+  landmarkVersion++;
   if (!lm || lm.length < 468) {
     curLm = null;
     smoothLm = null;
@@ -1203,6 +1204,7 @@ window.addEventListener('resize', sizeSparkles);
 /* ---------- luồng sáng soi chiếu khuôn mặt ---------- */
 const spot = { mode: 'off', key: 'face', cx: 0, cy: 0, rx: 0, ry: 0, angle: 0, contour: [], a: 0 };
 let curLm = null, smoothLm = null;
+let landmarkVersion = 0, spotGeometryCache = null;
 let geometryMapOn = false;
 const geometryBtn = $('#geometryToggle');
 geometryBtn.onclick = () => {
@@ -1323,19 +1325,28 @@ function drawSparkles(t) {
   const w = sc.width, h = sc.height, dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   sctx.clearRect(0, 0, w, h);
 
-  /* luồng sáng */
+  /* luồng sáng: chỉ tính hình học một lần cho mỗi khung FaceMesh mới. */
   let ta = 0, tg = null, g = null;
   if (spot.mode !== 'off') {
-    tg = spotTarget(w, h);
-    if (tg) {
-      g = spot.mode === 'scan'
-        ? { cx: tg.cx, cy: tg.cy, rx: tg.rx, ry: tg.ry, angle: tg.angle }
-        : tg.reg(spot.key);
-      if (g && [g.cx, g.cy, g.rx, g.ry, g.angle].every(Number.isFinite)) {
-        // v0.5.2: thu gọn vùng sáng, ưu tiên bám sát từng bộ phận.
-        const focusScale = spot.mode === 'focus' ? 0.82 : 0.92;
-        g = { ...g, rx: g.rx * focusScale, ry: g.ry * focusScale,
-          contour: g.contour ? g.contour.map(p => ({ x: p.x * focusScale, y: p.y * focusScale })) : [] };
+    const cacheKey = landmarkVersion + '|' + w + '|' + h + '|' + spot.mode + '|' + spot.key;
+    if (!spotGeometryCache || spotGeometryCache.key !== cacheKey) {
+      const target = spotTarget(w, h);
+      let geometry = null;
+      if (target) {
+        geometry = spot.mode === 'scan'
+          ? { cx: target.cx, cy: target.cy, rx: target.rx, ry: target.ry, angle: target.angle }
+          : target.reg(spot.key);
+        if (geometry && [geometry.cx, geometry.cy, geometry.rx, geometry.ry, geometry.angle].every(Number.isFinite)) {
+          const focusScale = spot.mode === 'focus' ? 0.82 : 0.92;
+          geometry = { ...geometry, rx: geometry.rx * focusScale, ry: geometry.ry * focusScale,
+            contour: geometry.contour ? geometry.contour.map(p => ({ x: p.x * focusScale, y: p.y * focusScale })) : [] };
+        } else geometry = null;
+      }
+      spotGeometryCache = { key: cacheKey, target, geometry };
+    }
+    tg = spotGeometryCache.target;
+    g = spotGeometryCache.geometry;
+    if (g) {
         ta = 1;
         if (spot.a < 0.02) {
           spot.cx = g.cx; spot.cy = g.cy; spot.rx = g.rx; spot.ry = g.ry; spot.angle = g.angle;
