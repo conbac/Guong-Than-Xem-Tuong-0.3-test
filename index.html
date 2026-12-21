@@ -822,7 +822,8 @@ async function start() {
   // Hiển thị trạng thái đồng bộ ngay khi người dùng chạm nút, để biết handler có chạy hay không.
   showScreen('main');
   setHint('⏳ Đã nhận thao tác. Đang khởi động camera…');
-  enableAudioFromGesture();
+  // Tạm tắt khởi tạo âm thanh tại đây: hàm enableAudioFromGesture không còn được định nghĩa.
+  // Âm thanh chỉ được bật khi người dùng chủ động nhấn nút loa.
   retryBtn.classList.remove('show');
   state = 'boot';
   say('Gương đang thức tỉnh…');
