@@ -646,7 +646,7 @@ const qIn = $('#q'), actions = $('#actions'), retryBtn = $('#retry'), dbg = $('#
 if (DEBUG) dbg.style.display = 'block';
 
 let faceMesh = null, busy = false, errCount = 0, stream = null, running = false, lastTs = 0;
-let buf = [], goodFrames = 0, state = 'boot', soundOn = false;
+let buf = [], goodFrames = 0, missingFrames = 0, state = 'boot', soundOn = false;
 let typingToken = 0, skipTyping = false, lastReading = null, snapshot = null, lastHint = '', lastSpokenText = '';
 
 function showScreen(id) {
@@ -856,7 +856,7 @@ async function start() {
   // Âm thanh chỉ được bật khi người dùng chủ động nhấn nút loa.
   retryBtn.classList.remove('show');
   state = 'boot';
-  errCount = 0; goodFrames = 0; buf = [];
+  errCount = 0; goodFrames = 0; missingFrames = 0; buf = [];
   say('Gương đang thức tỉnh…');
   try {
     setHint('📷 Đang yêu cầu trình duyệt mở camera…');
@@ -909,19 +909,41 @@ async function loop() {
 function softHint(t) { if (spot.mode === 'off') setHint(t); }
 function handleLandmarks(lm) {
   curLm = lm;
-  if (!lm) { goodFrames = 0; if (state === 'scan' || state === 'ready' || state === 'answered') softHint('👀 Đưa mặt vào giữa gương nhé'); return; }
+  const resetStaleSamples = () => {
+    // Nếu mất mặt/pose hợp lệ liên tục, không dùng dữ liệu cũ để luận giải.
+    if (missingFrames >= 10) {
+      buf = [];
+      window.__gtSamples = [];
+    }
+  };
+  if (!lm) {
+    goodFrames = 0;
+    missingFrames++;
+    resetStaleSamples();
+    if (state === 'scan' || state === 'ready' || state === 'answered') softHint('👀 Đưa mặt vào giữa gương nhé');
+    return;
+  }
 
   const r = computeFeatures(lm, video.videoWidth, video.videoHeight);
-  if (r.ok) {
-    softHint('✨ Gương đã thấy ngươi');
+  if (r.ok && r.f && !r.mouthOpen) {
+    missingFrames = 0;
     goodFrames++;
-    if (r.f && !r.mouthOpen) { buf.push(r.f); if (buf.length > 45) buf.shift(); }
-  } else { goodFrames = 0; softHint('👀 ' + r.hint); }
+    buf.push(r.f);
+    if (buf.length > 45) buf.shift();
+    softHint('✨ Gương đã thấy ngươi');
+  } else {
+    goodFrames = 0;
+    missingFrames++;
+    resetStaleSamples();
+    if (r.mouthOpen && r.ok) softHint('🙂 Giữ nét mặt tự nhiên, khép miệng nhẹ nhé');
+    else softHint('👀 ' + (r.hint || 'Giữ mặt thẳng và nằm trọn trong khung hình nhé'));
+  }
 
   if (DEBUG && r.f) {
     const L = classify(r.f);
     dbg.textContent = Object.entries(r.f).map(([k, v]) => k + ' ' + v.toFixed(3) + (L[k] ? ' → ' + L[k] : '')).join('\n') +
-      '\n---\n' + JSON.stringify(L) + '\nbuf ' + buf.length + ' good ' + goodFrames;
+      '\n---\n' + JSON.stringify(L) + '\nbuf ' + buf.length + ' good ' + goodFrames +
+      ' missing ' + missingFrames;
   }
 
   if (state === 'scan' && goodFrames >= 15 && buf.length >= 8) {
@@ -948,8 +970,8 @@ function takeSnapshot() {
 async function ask(raw) {
   const q = (raw || '').trim();
   if (state === 'boot' || state === 'thinking' || state === 'error') return;
-  if (buf.length < 8) {
-    const m = 'Gương chưa nhìn rõ mặt ngươi… Hãy nhìn thẳng vào gương rồi hỏi lại nhé.';
+  if (buf.length < 12 || goodFrames < 8) {
+    const m = 'Gương chưa có đủ khung hình ổn định… Hãy nhìn thẳng, giữ mặt trong khung và chờ một chút rồi hỏi lại nhé.';
     say(m); return;
   }
   qIn.value = ''; qIn.blur();
