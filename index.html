@@ -931,7 +931,6 @@ function camError(e) {
 retryBtn.onclick = start;
 
 async function loop() {
-  if (!running) return;
   if (!running || document.hidden) { loopActive = false; return; }
   requestAnimationFrame(loop);
   const now = performance.now();
@@ -1469,11 +1468,7 @@ function startRenderLoop() {
   requestAnimationFrame(drawSparkles);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    renderActive = false;
-    loopActive = false;
-    return;
-  }
+  if (document.hidden) return;
   startRenderLoop();
   if (running && !loopActive) {
     loopActive = true;
