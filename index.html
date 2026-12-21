@@ -934,12 +934,25 @@ async function loop() {
   finally { busy = false; }
 }
 
-function softHint(t) { if (spot.mode === 'off') setHint(t); }
+function softHint(t) {
+  // Chỉ cập nhật hướng dẫn khi đang quét/đợi; không ghi đè lời luận giải.
+  if (state === 'scan' || state === 'ready') setHint(t);
+}
 function handleLandmarks(lm) {
   curLm = lm;
   const resetStaleSamples = () => {
-    // Nếu mất mặt/pose hợp lệ liên tục, không dùng dữ liệu cũ để luận giải.
-    if (missingFrames >= 10) {
+    // Mất mặt hoặc sai tư thế đủ lâu: bỏ mẫu cũ và quay về trạng thái quét.
+    if (missingFrames === 10) {
+      buf = [];
+      window.__gtSamples = [];
+      if (state === 'ready' || state === 'answered') {
+        state = 'scan';
+        actions.classList.remove('show');
+        setSpot('off');
+        say('Ta chưa thấy rõ mặt ngươi nữa. Hãy nhìn thẳng vào gương, ta sẽ nhận diện lại.');
+        setHint('👀 Đưa mặt vào giữa gương nhé — đang chờ nhận diện lại.');
+      }
+    } else if (missingFrames > 10) {
       buf = [];
       window.__gtSamples = [];
     }
@@ -948,7 +961,7 @@ function handleLandmarks(lm) {
     goodFrames = 0;
     missingFrames++;
     resetStaleSamples();
-    if (state === 'scan' || state === 'ready' || state === 'answered') softHint('👀 Đưa mặt vào giữa gương nhé');
+    if (state === 'scan' || state === 'ready') softHint('👀 Đưa mặt vào giữa gương nhé');
     return;
   }
 
@@ -969,8 +982,8 @@ function handleLandmarks(lm) {
 
   if (DEBUG && r.f) {
     const L = classify(r.f);
-    dbg.textContent = Object.entries(r.f).map(([k, v]) => k + ' ' + v.toFixed(3) + (L[k] ? ' → ' + L[k] : '')).join('\n') +
-      '\n---\n' + JSON.stringify(L) + '\nbuf ' + buf.length + ' good ' + goodFrames +
+    dbg.textContent = Object.entries(r.f).map(([k, v]) => k + ' ' + v.toFixed(3) + (L[k] ? ' → ' + L[k] : '')).join('\\n') +
+      '\\n---\\n' + JSON.stringify(L) + '\\nbuf ' + buf.length + ' good ' + goodFrames +
       ' missing ' + missingFrames;
   }
 
@@ -978,6 +991,7 @@ function handleLandmarks(lm) {
     state = 'ready';
     const g = 'Ngươi đã đến… Hãy nói đi, ngươi muốn biết điều gì?';
     say(g); speak(g);
+    setHint('✨ Đã nhận diện lại. Ngươi có thể hỏi Gương Thần.');
   }
 }
 
